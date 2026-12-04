@@ -10,6 +10,8 @@
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
+    // Node's types are listed explicitly: TypeScript 7 no longer loads every @types package by default.
+    "types": ["node"],
     // composite = this folder is a project; importing a file of a project that
     // is not in "references" fails to compile (TS6307). That is how the
     // dependency rules are enforced. See test/architecture.test.ts.
