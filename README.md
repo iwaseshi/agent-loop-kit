@@ -99,7 +99,7 @@ under today's cap? ─▶ wait for a free slot ─▶ the AI reads the changed f
 
 ## Requirements
 
-- Node.js 20 or later (`.nvmrc` pins 24)
+- Node.js 26 or later (`.nvmrc` selects Node 26)
 - One AI to use (see [Choosing the AI](#choosing-the-ai)). For Claude without `ANTHROPIC_API_KEY`, the account Claude Code is logged into is used and usage counts against that plan; the dollar amounts shown are then API-price estimates.
 
 ## Install and try it
