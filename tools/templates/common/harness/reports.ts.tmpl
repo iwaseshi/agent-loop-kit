@@ -1,0 +1,23 @@
+import fs from "node:fs";
+import path from "node:path";
+import { paths } from "../infra/paths.js";
+import type { Answer } from "./ask.js";
+
+// Trace: every answer is kept as a Markdown file the user can read later.
+
+export function renderReport(target: string, answer: Answer, work: string, costUsd: number, at: Date, ai: string): string {
+  return [
+    `# ${target} — ${at.toISOString()}`,
+    `${answer.headline}\n\n${work} · $${costUsd.toFixed(3)} · ${ai}`,
+    ...(answer.points.length ? [`## Details\n${answer.points.map((p) => `- ${p}`).join("\n")}`] : []),
+    ...(answer.attention.length ? [`## Worth a look\n${answer.attention.map((a) => `- ${a}`).join("\n")}`] : []),
+  ].join("\n\n") + "\n";
+}
+
+export function writeReport(target: string, markdown: string, at: Date): string {
+  const dir = paths.reportDir(target);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${at.toISOString().replace(/[:.]/g, "-")}.md`);
+  fs.writeFileSync(file, markdown, "utf8");
+  return file;
+}

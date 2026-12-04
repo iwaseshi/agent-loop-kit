@@ -1,0 +1,43 @@
+import { z } from "zod";
+import { AiSettings, runAgent } from "../../../framework/harness/agent.js";
+import type { Changes } from "../../../framework/harness/sensors/folder.js";
+import type { Config } from "../infra/config.js";
+
+// The one place this loop asks the AI for judgment. Everything around it (when
+// to ask, whether to ask, what it may read, how much it may spend) is decided
+// by code.
+
+__ANSWER__
+
+const MAX_LISTED = 200;
+
+export function buildPrompt(changes: Changes, language: string): string {
+  const list = (label: string, files: string[]) =>
+    files.length ? `${label} (${files.length}):\n${files.slice(0, MAX_LISTED).map((f) => `- ${f}`).join("\n")}${files.length > MAX_LISTED ? `\n- ... and ${files.length - MAX_LISTED} more` : ""}` : "";
+  return [
+    `Your task: ${TASK}`,
+    "Files in the current directory changed since the last look.",
+    list("Added", changes.added),
+    list("Modified", changes.modified),
+    list("Removed", changes.removed),
+    "Read the added and modified files you need, most relevant first. Removed files cannot be read.",
+    "Only state what you read. Do not guess the content of files you did not open.",
+    `Write every text field in ${language}.`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+export async function ask(dir: string, changes: Changes, cfg: Pick<Config, "language" | "ai" | "limits">): Promise<{ answer: Answer; costUsd: number; ai: string }> {
+  const run = await runAgent({
+    prompt: buildPrompt(changes, cfg.language),
+    system: "You work on a folder for its owner. You can only read files in this folder.",
+    output: Answer,
+    read: [dir], // wall: read-only, and nothing outside this folder
+    ai: cfg.ai ? AiSettings.parse(cfg.ai) : undefined, // this loop's own AI, if set; otherwise the one chosen in setup
+    maxTurns: cfg.limits.maxTurns,
+    maxBudgetUsd: cfg.limits.maxCostPerRunUsd,
+    timeoutMs: cfg.limits.timeoutMinutes * 60_000,
+  });
+  return { answer: run.output, costUsd: run.costUsd, ai: `${run.provider} · ${run.model}` };
+}

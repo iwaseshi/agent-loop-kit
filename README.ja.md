@@ -71,6 +71,9 @@ AI のエージェントに「15分ごとにこのフォルダを見て、何が
 | AI ごとの部品 | `harness/ai/` | `claude.ts`（Agent SDK）、`openai.ts`（OpenAI と互換 API）、`gemini.ts`。話すだけの SDK のために、Kit 自身のエージェントのループ（`loop.ts`）と読み取り専用の道具（`tools.ts`）もここにあります。 |
 | AI の設定 | `harness/ai/settings.ts` | `ai.json` の読み書き、AI ごとに必要なキー、動かす前に足りないものの確認です。 |
 | `runSetup` | `app/setup.ts` | 初回と `setup` のときの質問です。 |
+| `registerLoop` | `app/loop-commands.ts` | どのループにもあるコマンド（`run`、`list`、`remove`、`resume`、`watch`）です。ループが足すのは `add` だけです。 |
+| `runLoopCycle` | `harness/cycle.ts` | 1回の処理を決まった順序で進めます。見る → 仕事を探す → なければ終わり（$0）→ 空きを待つ → 1日の上限 → AI → 費用を記録 → 届ける → 見たものを覚える。ループは4つの手順（`look`、`findWork`、`act`、`deliver`）だけを渡し、残りの順序は飛ばせません。 |
+| センサー | `harness/sensors/` | すぐ使える `look` / `findWork` の組です。`folder.ts`（ファイルの追加・変更・削除）と `command.ts`（コマンドの出力と、増えた行・消えた行）。 |
 | `runScheduler` | `harness/scheduler.ts` | 対象ごとの間隔で回します。起動時はすべての対象をすぐに確かめます。失敗すると間隔を倍々に延ばし、5回続けて失敗すると自動で一時停止します。1つの対象の失敗で、ほかの対象は止まりません。 |
 | `recordCost` / `costToday` | `harness/budget.ts` | ループごとの費用の台帳です。再起動しても効く、1日の上限に使います。 |
 | `createLimiter` | `harness/limiter.ts` | 高い処理を同時にいくつまで動かすかを決めます。安い確認のほうは待たせません。 |
@@ -96,6 +99,7 @@ AI のエージェントに「15分ごとにこのフォルダを見て、何が
 - 初回は、ファイルの一覧を覚えるだけです。全部をまとめることはしません。
 - ファイルの一覧を保存するのは、ダイジェストを書いた後です。そのため、失敗したときや上限に達したときは、次の回にやり直します。その間の変化が失われることはありません。
 - `.git`、`node_modules`、`dist` などのフォルダは見ません。
+- ループ自体は小さく、`runLoopCycle` にフォルダ用のセンサー、AI の呼び出し、届け方を渡しているだけです（`app/cycle.ts`）。上の順序はフレームワークが決めています。
 
 ## 必要なもの
 
@@ -140,7 +144,7 @@ agent-loop-kit digest watch    # 動かし続ける（Ctrl-C で止める）
 
 1. フォルダをコピーして（`node_modules` と `dist` は除く）、名前を付ける。
 2. アプリ名を変える。`package.json` の `name` と `bin`、`src/framework/infra/home.ts` の `APP` と `HOME_ENV` です。コマンド名と、`~/.config`・`~/.local/state`・`~/.cache` の下のフォルダ名がこれで決まります。
-3. 自分のループを書く間は、`loops/digest/` を見本として残しておく。書き終わったら消す（フォルダ、`src/tsconfig.json` の参照、`src/cli.ts` の1行）。
+3. `npm run new-loop` で自分のループを作る（[ループの追加方法](#ループの追加方法)を参照）。それまで `loops/digest/` は見本として残しておき、その後で消す。消すのはフォルダ、`test/digest.test.ts`、`src/tsconfig.json` の参照、`src/cli.ts` の2行です。`src/cli.ts` の `// new-loop:` のコメントは残す。生成ツールはそこにループを足します。
 
 ## 構成：フレームワークとループ
 
@@ -150,13 +154,16 @@ src/
 ├── framework/              どのループでも使う。特定のループのことは知らない
 │   ├── infra/              exec、notify、home（ループごとの置き場所）、duration
 │   ├── harness/            agent、ai/（AI ごとの部品、エージェントのループ、道具、設定）、
+│   │                       cycle、sensors/（folder、command）、
 │   │                       scheduler、budget、limiter、lock、store
-│   └── app/                setup（AI の選択）
+│   └── app/                setup（AI の選択）、loop-commands
 └── loops/
     └── digest/             見本のループ
         ├── infra/          設定、パス
-        ├── harness/        snapshot（検査）、summarize（AI の呼び出し）、digests（記録）
-        └── app/            cycle、watch、commands
+        ├── harness/        summarize（AI の呼び出し）、digests（記録）
+        └── app/            cycle（ループの4つの手順）、commands
+tools/new-loop.ts           npm run new-loop：templates/ からループを生成する（アプリには含まれない）
+AGENTS.md                   コーディングエージェントがあなたと一緒にループを作る手順（CLAUDE.md と .claude/skills はここを指す）
 ```
 
 ### 依存のルール
@@ -195,16 +202,27 @@ cli.ts ──▶ loops/<名前>/ ──▶ framework/
 
 ### ループの追加方法
 
-1. `src/loops/<名前>/infra/`、`harness/`、`app/` を作り（必要な層だけでよい）、それぞれに `tsconfig.json` を置く。`src/loops/digest/` からコピーし、`references` は同じ形にする。
-   - `infra` → `framework/infra`
-   - `harness` → `framework/infra`、`framework/harness`、自分の `infra`
-   - `app` → `framework/infra`、`framework/harness`、自分の `infra`、自分の `harness`
-2. 新しいプロジェクトを `src/tsconfig.json` の `references` に足し、`src/cli.ts` でループのコマンドを登録する。
-3. ループの `infra` で、`loopHome("<名前>")`（小文字の英字・数字・`-`）で置き場所を作る。それを `runScheduler`、`recordCost` / `costToday`、`acquireLock` に渡す。
-4. 仕事があるかどうかは普通のコードで判断し、仕事があるときだけ AI を呼ぶ。
-5. AI は `runAgent` からだけ呼ぶ。約束として zod のスキーマを渡し、`maxTurns`、`maxBudgetUsd`、`timeoutMs` を必ず指定する。`read` には、読む必要のあるフォルダだけを指定する（不要なら空）。ループの中で AI の SDK を直接 import しない。ハーネスを素通りするうえ、そのループが特定の AI に縛られてしまう。
-6. 必要なものが汎用なら、自分のループのことを知らない形で `framework/` に足す。他のループから import したり、コピーしたりしない。
-7. `npm test` を実行する。全プロジェクトのコンパイルと、構成のテストが走る。
+**生成する。** `npm run new-loop` がいくつか質問します。名前、ループの説明（1行）、何を見るか、変化があったときに AI に何をさせるか、間隔、費用の上限です。答えると、次のものを作ります。
+
+- `src/loops/<名前>/`：`infra`、`harness`、`app` の3層。それぞれに正しい `references` を書いた `tsconfig.json` 付き
+- `test/<名前>.test.ts`：偽の AI を使うテスト。初回と変化なしでは AI を呼ばない、変化があれば1回だけ呼んで費用を記録する、失敗したら次の回にやり直す、1日の上限を守る、を確かめます
+- `src/tsconfig.json` と `src/cli.ts` への登録
+
+何を見るかは、次の2つから選びます。
+
+- `folder`：フォルダの中のファイル。AI はそのフォルダの中のファイルだけを読めます。
+- `command`：コマンドの出力（シェルを通さずに実行）。CLI が出力できるものなら何でも使えます。Web ページ（`curl -s URL`）、GitHub（`gh api ...`）、データベース（`sqlite3`）、ログ（`tail`）などです。AI は出力をプロンプトで受け取り、ファイルには触れません。
+
+生成に AI は使いません。同じ答えからは毎回同じファイルができ、できた直後から型チェックとすべてのテストが通ります（`test/new-loop.test.ts` が、リポジトリの複製で実際に確かめています）。残る作業は `harness/ask.ts` のプロンプトと、AI の答えが従うスキーマ `Answer` です。質問はすべてフラグでも渡せるので（`npm run new-loop -- --help`）、スクリプトやエージェントからも端末なしで実行できます。
+
+**コーディングエージェントと一緒に作る。** Claude Code、Codex、Gemini CLI、Cursor などに「新しいループを作りたい」と頼んでください。手順は `AGENTS.md` に書いてあります。1問ずつあなたに質問し、生成ツールを実行し、プロンプトとスキーマを仕上げ、`npm test` を通し続け、お金がかかる実行の前には確認します。Claude Code は `CLAUDE.md` と `new-loop` skill から読みます。エージェントが手を抜けないのは依存のルールのおかげです。ほかのループから import するような近道はコンパイルで失敗し、エージェントがそのエラーを見て直します。
+
+**どのループも守ること**（生成したかどうかによらず）
+
+1. 仕事があるかどうかは普通のコードで判断し、仕事があるときだけ AI を呼ぶ。仕事がなければ `findWork` は `null` を返し、その回は $0 です。
+2. AI は `runAgent` からだけ呼ぶ。約束として zod のスキーマを渡し、`maxTurns`、`maxBudgetUsd`、`timeoutMs` を必ず指定する。`read` には、読む必要のあるフォルダだけを指定する（不要なら空）。ループの中で AI の SDK を直接 import しない。ハーネスを素通りするうえ、そのループが特定の AI に縛られてしまう。
+3. 必要なものが汎用なら、自分のループのことを知らない形で `framework/` に足す（新しいセンサーは `framework/harness/sensors/` へ）。他のループから import したり、コピーしたりしない。
+4. `npm test` を実行する。全プロジェクトのコンパイルと、構成のテストが走る。
 
 ## 開発
 
@@ -212,6 +230,7 @@ cli.ts ──▶ loops/<名前>/ ──▶ framework/
 npm run typecheck   # tsc -b：全プロジェクトをコンパイルし、依存のルールを強制する
 npm test            # tsc -b のあと、tsx で node:test を実行する
 npm run dev -- digest list
+npm run new-loop    # ループを作る（「ループの追加方法」を参照）
 ```
 
 テストは `AGENT_LOOP_KIT_HOME=<フォルダ>` を設定するので、あなたの実際のフォルダには触りません。本物の AI も呼びません。壁と出口は、決まった手順で動く偽のモデルで確かめます。本物の `openai` と `@google/genai` の SDK は手元の偽のサーバーにつなぎ、送るリクエストの形を確かめます。

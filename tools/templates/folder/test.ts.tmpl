@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import type { Changes } from "../src/framework/harness/sensors/folder.js";
+
+// Tests for the __loop__ loop. The AI is replaced by a fake, so these check the
+// harness: when the AI is called, what it is given, what is kept and paid for.
+// If you change Answer (harness/ask.ts), change the fake answer below to match.
+
+process.env.AGENT_LOOP_KIT_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "__loop__-"));
+const { loadConfig, saveConfig } = await import("../src/loops/__loop__/infra/config.js");
+const { home } = await import("../src/loops/__loop__/infra/paths.js");
+const { runCycle } = await import("../src/loops/__loop__/app/cycle.js");
+const { buildPrompt, TASK } = await import("../src/loops/__loop__/harness/ask.js");
+const { AgentError } = await import("../src/framework/harness/agent.js");
+const { costToday, recordCost } = await import("../src/framework/harness/budget.js");
+
+function register(key: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `__loop__-${key}-`));
+  fs.writeFileSync(path.join(dir, "a.md"), "one");
+  const cfg = loadConfig();
+  cfg.targets[key] = { dir, interval: "15m", enabled: true };
+  saveConfig(cfg);
+  return dir;
+}
+
+/** A stand-in for the AI that records each call. */
+function fakeAI(costUsd = 0.01) {
+  const calls: Changes[] = [];
+  const ask = async (_dir: string, changes: Changes) => {
+    calls.push(changes);
+    return { answer: { headline: "h", points: [], attention: [] }, costUsd, ai: "fake" };
+  };
+  return { calls, deps: { ask, notify: async () => {} } };
+}
+
+test("__loop__: the first look and an unchanged folder never call the AI", async () => {
+  register("quiet");
+  const ai = fakeAI();
+  assert.equal((await runCycle("quiet", ai.deps)).kind, "baseline");
+  assert.equal((await runCycle("quiet", ai.deps)).kind, "idle");
+  assert.equal(ai.calls.length, 0);
+});
+
+test("__loop__: a change calls the AI once; the cost and the report are kept", async () => {
+  const dir = register("busy");
+  const ai = fakeAI(0.02);
+  await runCycle("busy", ai.deps);
+  fs.writeFileSync(path.join(dir, "b.md"), "two");
+  const before = costToday(home);
+  const o = await runCycle("busy", ai.deps);
+  assert.ok(o.kind === "done" && fs.existsSync(o.delivered.file));
+  assert.deepEqual(ai.calls, [{ added: ["b.md"], modified: [], removed: [] }]);
+  assert.ok(Math.abs(costToday(home) - before - 0.02) < 1e-9);
+  assert.equal((await runCycle("busy", ai.deps)).kind, "idle");
+});
+
+test("__loop__: a failed run is paid for, and the same change is tried again", async () => {
+  const dir = register("flaky");
+  await runCycle("flaky", fakeAI().deps);
+  fs.writeFileSync(path.join(dir, "b.md"), "two");
+  const before = costToday(home);
+  const failing = { ask: async () => { throw new AgentError("error_max_turns", 0.05); }, notify: async () => {} };
+  await assert.rejects(runCycle("flaky", failing), /error_max_turns/);
+  assert.ok(Math.abs(costToday(home) - before - 0.05) < 1e-9);
+  const ai = fakeAI();
+  assert.equal((await runCycle("flaky", ai.deps)).kind, "done");
+  assert.deepEqual(ai.calls[0].added, ["b.md"]);
+});
+
+test("__loop__: at the daily cap the AI is not called, and the change waits", async () => {
+  const dir = register("capped");
+  const ai = fakeAI();
+  await runCycle("capped", ai.deps);
+  fs.writeFileSync(path.join(dir, "b.md"), "two");
+  recordCost(home, "other", loadConfig().dailyCostCapUsd);
+  assert.equal((await runCycle("capped", ai.deps)).kind, "capped");
+  assert.equal(ai.calls.length, 0);
+});
+
+test("__loop__: the prompt carries the task, the changes and the language", () => {
+  const p = buildPrompt({ added: ["n.md"], modified: ["m.md"], removed: ["r.md"] }, "Japanese");
+  assert.ok(p.includes(TASK));
+  assert.match(p, /- n\.md/);
+  assert.match(p, /- m\.md/);
+  assert.match(p, /in Japanese/);
+});

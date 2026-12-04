@@ -1,39 +1,37 @@
 import fs from "node:fs";
-import { AgentError } from "../../../framework/harness/agent.js";
-import { costToday, recordCost } from "../../../framework/harness/budget.js";
+import { runLoopCycle, type CycleOutcome } from "../../../framework/harness/cycle.js";
 import { createLimiter } from "../../../framework/harness/limiter.js";
-import { appendJsonl, readJson, writeJsonAtomic } from "../../../framework/harness/store.js";
+import { changeCount, folderChange, takeSnapshot, type Changes } from "../../../framework/harness/sensors/folder.js";
 import { notify as osNotify } from "../../../framework/infra/notify.js";
 import { loadConfig } from "../infra/config.js";
-import { expandHome, home, paths } from "../infra/paths.js";
+import { expandHome, home } from "../infra/paths.js";
 import { renderDigestMarkdown, writeDigest } from "../harness/digests.js";
-import { changeCount, diffSnapshots, takeSnapshot, type Changes, type Snapshot } from "../harness/snapshot.js";
-import { summarize as claudeSummarize, type Digest } from "../harness/summarize.js";
+import { summarize as aiSummarize, type Digest } from "../harness/summarize.js";
 
-// One cycle for one target:
-//   look (code, free) → nothing new? stop → under the daily cap? → ask the AI
-//   (one slot shared by all targets) → record cost, keep the digest, notify.
-// The snapshot is saved only after a digest is written, so a failed or capped
-// cycle is retried next time instead of silently dropping those changes.
+// The digest loop's four steps. The order around them (skip when nothing
+// changed, the daily cap, recording cost, remembering what was seen only after
+// the digest is written) is the framework's: framework/harness/cycle.ts.
+//
+//   look:      the folder's file list (code, free)
+//   findWork:  which files were added, modified or removed
+//   act:       the AI reads them and writes a digest
+//   deliver:   save the digest as Markdown, notify
 
-export type CycleOutcome =
-  | { kind: "baseline"; files: number }
-  | { kind: "unchanged" }
-  | { kind: "capped"; changes: Changes; capUsd: number }
-  | { kind: "summarized"; changes: Changes; digest: Digest; costUsd: number; file: string };
+export type DigestResult = Awaited<ReturnType<typeof aiSummarize>>;
+export type DigestOutcome = CycleOutcome<Changes, DigestResult, { file: string }>;
 
 export interface CycleDeps {
-  summarize: typeof claudeSummarize;
+  summarize: typeof aiSummarize;
   notify: (title: string, message: string) => Promise<void>;
   now: () => Date;
 }
 
-const defaults: CycleDeps = { summarize: claudeSummarize, notify: osNotify, now: () => new Date() };
+const defaults: CycleDeps = { summarize: aiSummarize, notify: osNotify, now: () => new Date() };
 
 // AI runs (slow, cost money) share one limit across targets in this process.
 const slots = createLimiter(() => loadConfig().maxConcurrentRuns);
 
-export async function runCycle(target: string, deps: Partial<CycleDeps> = {}): Promise<CycleOutcome> {
+export async function runCycle(target: string, deps: Partial<CycleDeps> = {}): Promise<DigestOutcome> {
   const d = { ...defaults, ...deps };
   const cfg = loadConfig();
   const t = cfg.targets[target];
@@ -41,49 +39,28 @@ export async function runCycle(target: string, deps: Partial<CycleDeps> = {}): P
   const dir = expandHome(t.dir);
   if (!fs.existsSync(dir)) throw new Error(`folder not found: ${dir}`);
 
-  const next = takeSnapshot(dir);
-  const prev = readJson<Snapshot | null>(paths.snapshotFile(target), null);
-  if (!prev) {
-    writeJsonAtomic(paths.snapshotFile(target), next); // first look: remember, do not summarize everything
-    return { kind: "baseline", files: Object.keys(next).length };
-  }
-  const changes = diffSnapshots(prev, next);
-  if (!changeCount(changes)) return { kind: "unchanged" };
-
-  return slots.run(async () => {
-    if (costToday(home) >= cfg.dailyCostCapUsd) return { kind: "capped", changes, capUsd: cfg.dailyCostCapUsd };
-    let result: Awaited<ReturnType<typeof claudeSummarize>>;
-    try {
-      result = await d.summarize(dir, changes, cfg);
-    } catch (e) {
-      if (e instanceof AgentError && e.costUsd) recordCost(home, target, e.costUsd); // failed runs still cost money
-      throw e;
-    }
-    recordCost(home, target, result.costUsd);
-    const at = d.now();
-    const file = writeDigest(target, renderDigestMarkdown(target, result.digest, changes, result.costUsd, at, result.ai), at);
-    writeJsonAtomic(paths.snapshotFile(target), next);
-    appendJsonl(paths.traceFile, { target, added: changes.added.length, modified: changes.modified.length, removed: changes.removed.length, costUsd: result.costUsd, file });
-    await d.notify(`digest: ${target}`, result.digest.headline);
-    return { kind: "summarized", changes, digest: result.digest, costUsd: result.costUsd, file };
+  return runLoopCycle({
+    home,
+    key: target,
+    dailyCostCapUsd: cfg.dailyCostCapUsd,
+    slots,
+    look: () => takeSnapshot(dir),
+    findWork: folderChange,
+    act: async (changes) => {
+      const result = await d.summarize(dir, changes, cfg);
+      return { result, costUsd: result.costUsd };
+    },
+    deliver: async (changes, result, costUsd) => {
+      const at = d.now();
+      const file = writeDigest(target, renderDigestMarkdown(target, result.digest, changes, costUsd, at, result.ai), at);
+      await d.notify(`digest: ${target}`, result.digest.headline);
+      return { file };
+    },
   });
 }
 
-/** Terminal lines for an outcome. */
-export function describeOutcome(target: string, o: CycleOutcome): string[] {
-  const tag = `[${target}]`;
-  switch (o.kind) {
-    case "baseline":
-      return [`${tag} first look: remembered ${o.files} files (changes from now on will be summarized)`];
-    case "unchanged":
-      return [`${tag} no changes (AI not called)`];
-    case "capped":
-      return [`${tag} ${changeCount(o.changes)} changed files, but today's cap ($${o.capUsd}) is reached; will retry next cycle`];
-    case "summarized":
-      return [
-        `${tag} ${o.digest.headline}  ($${o.costUsd.toFixed(3)})`,
-        ...o.digest.attention.map((a) => `${tag}   ! ${a}`),
-        `${tag}   → ${o.file}`,
-      ];
-  }
+export const describeChanges = (c: Changes) => `${changeCount(c)} changed file(s)`;
+
+export function describeDigest(digest: Digest, costUsd: number, file: string): string[] {
+  return [`${digest.headline}  ($${costUsd.toFixed(3)})`, ...digest.attention.map((a) => `  ! ${a}`), `  → ${file}`];
 }

@@ -1,0 +1,65 @@
+import fs from "node:fs";
+import { runLoopCycle, type CycleOutcome } from "../../../framework/harness/cycle.js";
+import { createLimiter } from "../../../framework/harness/limiter.js";
+import { changeCount, folderChange, takeSnapshot, type Changes } from "../../../framework/harness/sensors/folder.js";
+import { notify as osNotify } from "../../../framework/infra/notify.js";
+import { loadConfig } from "../infra/config.js";
+import { expandHome, home } from "../infra/paths.js";
+import { ask as aiAsk, type Answer } from "../harness/ask.js";
+import { renderReport, writeReport } from "../harness/reports.js";
+
+// The loop's four steps. The order around them (skip when there is no work,
+// the daily cap, recording cost, remembering what was seen only after the
+// answer is kept) is the framework's: framework/harness/cycle.ts.
+//
+//   look:      the folder's file list (code, free)
+//   findWork:  which files were added, modified or removed; no AI call when none
+//   act:       the AI reads them and answers (harness/ask.ts)
+//   deliver:   keep the answer as Markdown, notify
+
+export type __Loop__Outcome = CycleOutcome<Changes, { answer: Answer; ai: string }, { file: string }>;
+
+export interface CycleDeps {
+  ask: typeof aiAsk;
+  notify: (title: string, message: string) => Promise<void>;
+  now: () => Date;
+}
+
+const defaults: CycleDeps = { ask: aiAsk, notify: osNotify, now: () => new Date() };
+
+// AI runs (slow, cost money) share one limit across targets in this process.
+const slots = createLimiter(() => loadConfig().maxConcurrentRuns);
+
+export async function runCycle(target: string, deps: Partial<CycleDeps> = {}): Promise<__Loop__Outcome> {
+  const d = { ...defaults, ...deps };
+  const cfg = loadConfig();
+  const t = cfg.targets[target];
+  if (!t) throw new Error(`not registered: ${target}`);
+  const dir = expandHome(t.dir);
+  if (!fs.existsSync(dir)) throw new Error(`folder not found: ${dir}`);
+
+  return runLoopCycle({
+    home,
+    key: target,
+    dailyCostCapUsd: cfg.dailyCostCapUsd,
+    slots,
+    look: () => takeSnapshot(dir),
+    findWork: folderChange,
+    act: async (changes) => {
+      const r = await d.ask(dir, changes, cfg);
+      return { result: { answer: r.answer, ai: r.ai }, costUsd: r.costUsd };
+    },
+    deliver: async (changes, r, costUsd) => {
+      const at = d.now();
+      const file = writeReport(target, renderReport(target, r.answer, describeWork(changes), costUsd, at, r.ai), at);
+      if (cfg.notify) await d.notify(`__loop__: ${target}`, r.answer.headline);
+      return { file };
+    },
+  });
+}
+
+export const describeWork = (c: Changes) => `${changeCount(c)} changed file(s)`;
+
+export function describeAnswer(answer: Answer, costUsd: number, file: string): string[] {
+  return [`${answer.headline}  ($${costUsd.toFixed(3)})`, ...answer.attention.map((a) => `  ! ${a}`), `  → ${file}`];
+}

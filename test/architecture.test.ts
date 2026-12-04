@@ -21,7 +21,7 @@ import { test } from "node:test";
 
 const SRC = path.resolve("src");
 const LAYERS = ["infra", "harness", "app"]; // lower index = lower layer
-const FRAMEWORK_PACKAGES = ["@anthropic-ai/claude-agent-sdk", "openai", "@google/genai", "zod"];
+const FRAMEWORK_PACKAGES = ["@anthropic-ai/claude-agent-sdk", "openai", "@google/genai", "zod", "commander"];
 
 const rel = (p: string) => path.relative(SRC, p) || ".";
 

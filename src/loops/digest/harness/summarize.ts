@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AiSettings, runAgent } from "../../../framework/harness/agent.js";
 import type { Config } from "../infra/config.js";
-import type { Changes } from "./snapshot.js";
+import type { Changes } from "../../../framework/harness/sensors/folder.js";
 
 // The one place this loop asks the AI for judgment: what do these changes
 // amount to? Everything around it (when to ask, whether to ask, what it may
