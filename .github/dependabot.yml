@@ -27,6 +27,12 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # Node's types follow the Node major we run on (.nvmrc), not the newest
+      # release: a newer major would let code use APIs that Node lacks.
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
     labels:
       - dependencies
 
