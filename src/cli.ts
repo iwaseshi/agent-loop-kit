@@ -4,6 +4,7 @@ import { Command } from "commander";
 import { runSetup, type SetupIO } from "./framework/app/setup.js";
 import { aiProblems, describeAi, loadAiSettings } from "./framework/harness/ai/settings.js";
 import { register as registerDigest } from "./loops/digest/app/commands.js";
+// new-loop: imports of loops go above this line.
 
 // Entry point. Each loop registers its own command group; add yours here.
 
@@ -62,10 +63,14 @@ program
   });
 
 registerDigest(program);
+// new-loop: loops register above this line.
 
 // First run: choose the AI before anything else.
-const first = process.argv[2];
-const needsAi = first !== undefined && !["setup", "ai", "help", "--help", "-h", "--version", "-V"].includes(first);
+// Help and version never need it, wherever they appear (e.g. `digest add --help`).
+const args = process.argv.slice(2);
+const first = args[0];
+const asksForHelp = args.some((a) => ["help", "--help", "-h", "--version", "-V"].includes(a));
+const needsAi = first !== undefined && !asksForHelp && !["setup", "ai"].includes(first);
 
 async function main() {
   if (needsAi && !loadAiSettings()) {

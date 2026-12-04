@@ -2,5 +2,5 @@
   // Build everything with `tsc -b`. Each folder under src/ with a tsconfig.json is
   // its own project; its "references" list the only projects it may import.
   "files": [],
-  "references": [{ "path": "src" }]
+  "references": [{ "path": "src" }, { "path": "tools" }]
 }

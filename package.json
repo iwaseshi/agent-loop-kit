@@ -12,7 +12,8 @@
     "build": "tsc -b && chmod +x dist/cli.js",
     "typecheck": "tsc -b",
     "dev": "tsc -b && tsx src/cli.ts",
-    "test": "tsc -b && node --import tsx --test test/*.test.ts"
+    "test": "tsc -b && node --import tsx --test test/*.test.ts",
+    "new-loop": "tsx tools/new-loop.ts"
   },
   "engines": {
     "node": ">=26"

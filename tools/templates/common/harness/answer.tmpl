@@ -1,0 +1,15 @@
+/** What this loop is for, as given when it was created. The AI sees it in every prompt. */
+export const TASK = __TASK__;
+
+/**
+ * The contract: the AI's answer must parse with this schema, or the run fails
+ * (and is retried next cycle). Change the fields to what you need; the
+ * .describe() texts are what the AI sees. renderReport (reports.ts),
+ * describeAnswer (app/cycle.ts) and the fake AI in the test use them too.
+ */
+export const Answer = z.object({
+  headline: z.string().describe("One sentence: the most important point"),
+  points: z.array(z.string()).describe("Details worth knowing, most important first"),
+  attention: z.array(z.string()).describe("Things the owner should act on. Empty if none"),
+});
+export type Answer = z.infer<typeof Answer>;

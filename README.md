@@ -71,6 +71,9 @@ On the first run, `agent-loop-kit` asks which AI to use; change it any time with
 | providers | `harness/ai/` | `claude.ts` (Agent SDK), `openai.ts` (OpenAI and compatible), `gemini.ts`, plus the kit's own agent loop (`loop.ts`) and read-only tools (`tools.ts`) for the SDKs that only talk. |
 | AI settings | `harness/ai/settings.ts` | `ai.json`, which key each provider needs, and what is still missing before it can run. |
 | `runSetup` | `app/setup.ts` | The first-run / `setup` questions. |
+| `registerLoop` | `app/loop-commands.ts` | The commands every loop has: `run`, `list`, `remove`, `resume`, `watch`. A loop adds only `add`. |
+| `runLoopCycle` | `harness/cycle.ts` | One cycle in a fixed order: look → find work → nothing? stop ($0) → slot → daily cap → AI → record cost → deliver → remember what was seen. A loop supplies the four steps (`look`, `findWork`, `act`, `deliver`) and cannot skip the rest. |
+| sensors | `harness/sensors/` | Ready-made `look` / `findWork` pairs: `folder.ts` (files added, modified, removed) and `command.ts` (a command's output and the lines that came and went). |
 | `runScheduler` | `harness/scheduler.ts` | Runs each target on its own interval; checks everything on start; exponential backoff on failure; auto-pause after 5 failures in a row; one target failing never stops the others. |
 | `recordCost` / `costToday` | `harness/budget.ts` | A spending ledger per loop, for a daily cap that holds across restarts. |
 | `createLimiter` | `harness/limiter.ts` | Caps how many expensive steps run at once, without slowing down the cheap checks. |
@@ -96,6 +99,7 @@ under today's cap? ─▶ wait for a free slot ─▶ the AI reads the changed f
 - The first look only remembers the file list; it does not summarize everything.
 - The file list is saved only after a digest is written, so a failed or capped run is retried next time instead of losing those changes.
 - `.git`, `node_modules`, `dist` and similar folders are skipped.
+- The loop itself is small: it gives `runLoopCycle` the folder sensor, the AI call and the delivery (`app/cycle.ts`), and the order above comes from the framework.
 
 ## Requirements
 
@@ -140,7 +144,7 @@ Configuration lives in `~/.config/agent-loop-kit/loops/digest/config.json`:
 
 1. Copy the folder (without `node_modules` and `dist`) and give it a name.
 2. Rename the app: `name` and `bin` in `package.json`, and `APP` and `HOME_ENV` in `src/framework/infra/home.ts`. They decide the command name and the folders under `~/.config`, `~/.local/state` and `~/.cache`.
-3. Keep `loops/digest/` as a reference while you write your loop, then delete it (its folder, its entries in `src/tsconfig.json`, and its line in `src/cli.ts`).
+3. Create your loop with `npm run new-loop` (see [Adding a loop](#adding-a-loop)). Keep `loops/digest/` as a reference until then, then delete it: its folder, `test/digest.test.ts`, its entries in `src/tsconfig.json`, and its two lines in `src/cli.ts`. Keep the `// new-loop:` comments in `src/cli.ts`; the generator adds loops there.
 
 ## Architecture: the framework and loops
 
@@ -150,13 +154,16 @@ src/
 ├── framework/              reusable for any loop; knows nothing about any loop
 │   ├── infra/              exec, notify, home (each loop's folders), duration
 │   ├── harness/            agent, ai/ (providers, agent loop, tools, settings),
+│   │                       cycle, sensors/ (folder, command),
 │   │                       scheduler, budget, limiter, lock, store
-│   └── app/                setup (choosing the AI)
+│   └── app/                setup (choosing the AI), loop-commands
 └── loops/
     └── digest/             the sample loop
         ├── infra/          config, paths
-        ├── harness/        snapshot (sensor), summarize (the AI call), digests (trace)
-        └── app/            cycle, watch, commands
+        ├── harness/        summarize (the AI call), digests (trace)
+        └── app/            cycle (the loop's four steps), commands
+tools/new-loop.ts           npm run new-loop: generates a loop from templates/ (not part of the app)
+AGENTS.md                   how a coding agent creates a loop with you (CLAUDE.md and .claude/skills point to it)
 ```
 
 ### Dependency rules
@@ -195,16 +202,27 @@ What the rules do **not** catch: copying code from another loop, loop-specific i
 
 ### Adding a loop
 
-1. Create `src/loops/<name>/infra/`, `harness/` and `app/` (only the layers you need), each with a `tsconfig.json`. Copy them from `src/loops/digest/` and keep the same `references`:
-   - `infra` → `framework/infra`
-   - `harness` → `framework/infra`, `framework/harness`, own `infra`
-   - `app` → `framework/infra`, `framework/harness`, own `infra`, own `harness`
-2. Add the new projects to the `references` in `src/tsconfig.json`, and register the loop's commands in `src/cli.ts`.
-3. In the loop's `infra`, create its home with `loopHome("<name>")` (lowercase letters, digits and `-`), and pass it to `runScheduler`, `recordCost` / `costToday` and `acquireLock`.
-4. Decide whether there is work with plain code, and call the AI only when there is.
-5. Call the AI only through `runAgent`, with a zod schema as the contract, explicit `maxTurns`, `maxBudgetUsd` and `timeoutMs`, and only the folders it must read in `read` (empty if it needs none). Do not import an AI SDK in a loop: that would bypass the harness and tie the loop to one AI.
-6. If something you need is generic, add it to `framework/` without any knowledge of your loop. Do not import from or copy another loop.
-7. Run `npm test`. It compiles every project and runs the architecture tests.
+**Generate it.** `npm run new-loop` asks a few questions: the name, one line about the loop, what it watches, what the AI should do when something changed, how often, and the spending caps. It then writes:
+
+- `src/loops/<name>/` with `infra`, `harness` and `app`, each with its `tsconfig.json` and the right `references`
+- `test/<name>.test.ts`: tests with a fake AI (the first look and an unchanged target never call the AI; a change calls it once and is paid for; a failed run is retried; the daily cap holds)
+- the loop's entries in `src/tsconfig.json` and `src/cli.ts`
+
+What it watches is one of two sources:
+
+- `folder`: files in a folder. The AI may read files in that folder and nothing else.
+- `command`: the output of a command, run without a shell. Anything a CLI can print fits: a web page (`curl -s URL`), GitHub (`gh api ...`), a database (`sqlite3`), a log (`tail`). The AI sees the output in its prompt and gets no file access.
+
+No AI is involved in generating: the same answers always give the same files, and the result compiles and passes every test right away (`test/new-loop.test.ts` checks this on a copy of the repository). What is left to you is in `harness/ask.ts`: the prompt and `Answer`, the schema the AI's answer must match. Every question is also a flag (`npm run new-loop -- --help`), so a script or an agent can run it without a terminal.
+
+**Or let a coding agent do it with you.** Ask Claude Code, Codex, Gemini CLI, Cursor or another coding agent to "create a new loop". `AGENTS.md` tells it how: interview you one question at a time, run the generator, finish the prompt and the schema, keep `npm test` passing, and ask before any run that costs money. Claude Code reads it through `CLAUDE.md` and the `new-loop` skill. The dependency rules are what keep an agent honest here: shortcuts such as importing from another loop fail to compile, and the agent sees the error.
+
+**What every loop follows**, generated or not:
+
+1. Decide whether there is work with plain code, and call the AI only when there is. `findWork` returns `null` for nothing, and that cycle costs $0.
+2. Call the AI only through `runAgent`, with a zod schema as the contract, explicit `maxTurns`, `maxBudgetUsd` and `timeoutMs`, and only the folders it must read in `read` (empty if it needs none). Do not import an AI SDK in a loop: that would bypass the harness and tie the loop to one AI.
+3. If something you need is generic, add it to `framework/` without any knowledge of your loop (a new sensor goes in `framework/harness/sensors/`). Do not import from or copy another loop.
+4. Run `npm test`. It compiles every project and runs the architecture tests.
 
 ## Development
 
@@ -212,6 +230,7 @@ What the rules do **not** catch: copying code from another loop, loop-specific i
 npm run typecheck   # tsc -b: compiles every project and enforces the dependency rules
 npm test            # tsc -b, then node:test via tsx
 npm run dev -- digest list
+npm run new-loop    # create a loop (see "Adding a loop")
 ```
 
 Tests set `AGENT_LOOP_KIT_HOME=<dir>` so they never touch your real folders. They call no real AI: a scripted fake model checks the walls and exits, and the real `openai` and `@google/genai` SDKs are pointed at a local fake server to check the requests they send.

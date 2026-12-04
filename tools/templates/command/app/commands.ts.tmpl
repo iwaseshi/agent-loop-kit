@@ -1,0 +1,42 @@
+import path from "node:path";
+import type { Command } from "commander";
+import { registerLoop } from "../../../framework/app/loop-commands.js";
+import { parseDuration } from "../../../framework/infra/duration.js";
+import { loadConfig, saveConfig } from "../infra/config.js";
+import { home } from "../infra/paths.js";
+import { describeAnswer, describeWork, runCycle } from "./cycle.js";
+
+// The loop's command group: `agent-loop-kit __loop__ <command>`. run, list,
+// remove, resume and watch come from the framework; this file adds `add`.
+
+export function register(program: Command): void {
+  const group = registerLoop(program, {
+    name: "__loop__",
+    description: __DESCRIPTION__,
+    home,
+    targets: () =>
+      Object.entries(loadConfig().targets).map(([key, t]) => ({ key, interval: t.interval, enabled: t.enabled, detail: `${t.command.join(" ")}${t.cwd ? `  (in ${t.cwd})` : ""}` })),
+    remove: (key) => {
+      const cfg = loadConfig();
+      if (!cfg.targets[key]) throw new Error(`not registered: ${key}`);
+      delete cfg.targets[key];
+      saveConfig(cfg);
+    },
+    runCycle: (key) => runCycle(key),
+    describeWork,
+    describeDone: (o) => describeAnswer(o.result.answer, o.costUsd, o.delivered.file),
+  });
+
+  group
+    .command("add <key> <command...>")
+    .description("register a command whose output to watch. Put -- before it: add prices -- curl -s https://example.com/prices")
+    .option("--interval <dur>", "how often to run it, e.g. 10m", __INTERVAL__)
+    .option("--cwd <dir>", "folder to run it in")
+    .action((key: string, command: string[], o: { interval: string; cwd?: string }) => {
+      parseDuration(o.interval);
+      const cfg = loadConfig();
+      cfg.targets[key] = { command, ...(o.cwd ? { cwd: path.resolve(o.cwd) } : {}), interval: o.interval, enabled: true };
+      saveConfig(cfg);
+      console.log(`registered ${key} → ${command.join(" ")} (every ${o.interval})`);
+    });
+}

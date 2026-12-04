@@ -144,3 +144,12 @@ test("parseDuration", async () => {
   assert.equal(parseDuration("1h"), 3_600_000);
   assert.throws(() => parseDuration("15"));
 });
+
+test("command sensor: the first look and the same output are not work; changed lines are counted as a multiset", async () => {
+  const { outputChange } = await import("../src/framework/harness/sensors/command.js");
+  const out = (text: string) => ({ text, sha256: text, truncated: false });
+  assert.equal(outputChange(null, out("a")), null);
+  assert.equal(outputChange(out("a\nb"), out("a\nb")), null);
+  const c = outputChange(out("a\nb\nb"), out("b\nc\nb\nb"))!;
+  assert.deepEqual([c.addedLines, c.removedLines], [["c", "b"], ["a"]]);
+});

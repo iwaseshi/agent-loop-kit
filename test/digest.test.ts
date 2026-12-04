@@ -9,9 +9,10 @@ import { test } from "node:test";
 
 process.env.AGENT_LOOP_KIT_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "digest-"));
 const { loadConfig, saveConfig } = await import("../src/loops/digest/infra/config.js");
-const { home, paths } = await import("../src/loops/digest/infra/paths.js");
+const { home } = await import("../src/loops/digest/infra/paths.js");
 const { runCycle } = await import("../src/loops/digest/app/cycle.js");
-const { diffSnapshots } = await import("../src/loops/digest/harness/snapshot.js");
+const { diffSnapshots } = await import("../src/framework/harness/sensors/folder.js");
+const { seenFile } = await import("../src/framework/harness/cycle.js");
 const { digestPrompt } = await import("../src/loops/digest/harness/summarize.js");
 const { AgentError } = await import("../src/framework/harness/agent.js");
 const { costToday, recordCost } = await import("../src/framework/harness/budget.js");
@@ -47,11 +48,11 @@ test("cycle: first look and no changes never call the AI", async () => {
   register("quiet");
   const ai = fakeAI();
   assert.equal((await runCycle("quiet", ai.deps)).kind, "baseline");
-  assert.equal((await runCycle("quiet", ai.deps)).kind, "unchanged");
+  assert.equal((await runCycle("quiet", ai.deps)).kind, "idle");
   assert.equal(ai.calls.length, 0);
 });
 
-test("cycle: changes are summarized once; cost, digest and snapshot are kept", async () => {
+test("cycle: changes are summarized once; cost, digest and what was seen are kept", async () => {
   const dir = register("busy");
   const ai = fakeAI(0.02);
   await runCycle("busy", ai.deps);
@@ -59,11 +60,11 @@ test("cycle: changes are summarized once; cost, digest and snapshot are kept", a
   fs.writeFileSync(path.join(dir, "node_modules", "also-ignored.js"), "y");
   const before = costToday(home);
   const o = await runCycle("busy", ai.deps);
-  assert.equal(o.kind, "summarized");
+  assert.equal(o.kind, "done");
   assert.deepEqual(ai.calls, [{ added: ["b.md"], modified: [], removed: [] }]);
   assert.ok(Math.abs(costToday(home) - before - 0.02) < 1e-9);
-  assert.ok(o.kind === "summarized" && fs.existsSync(o.file));
-  assert.equal((await runCycle("busy", ai.deps)).kind, "unchanged"); // snapshot moved forward
+  assert.ok(o.kind === "done" && fs.existsSync(o.delivered.file));
+  assert.equal((await runCycle("busy", ai.deps)).kind, "idle"); // what was seen moved forward
   assert.equal(ai.calls.length, 1);
 });
 
@@ -76,7 +77,7 @@ test("cycle: a failed run is paid for and retried next time", async () => {
   await assert.rejects(runCycle("flaky", failing), /error_max_turns/);
   assert.ok(Math.abs(costToday(home) - before - 0.05) < 1e-9);
   const ai = fakeAI();
-  assert.equal((await runCycle("flaky", ai.deps)).kind, "summarized"); // the same change, not lost
+  assert.equal((await runCycle("flaky", ai.deps)).kind, "done"); // the same change, not lost
   assert.deepEqual(ai.calls[0].added, ["b.md"]);
 });
 
@@ -88,7 +89,7 @@ test("cycle: at the daily cap the AI is not called, and the change waits", async
   recordCost(home, "other", loadConfig().dailyCostCapUsd); // someone used up today's budget
   assert.equal((await runCycle("capped", ai.deps)).kind, "capped");
   assert.equal(ai.calls.length, 0);
-  assert.ok(fs.existsSync(paths.snapshotFile("capped")));
+  assert.ok(fs.existsSync(seenFile(home, "capped")));
 });
 
 test("prompt: lists the changes, caps long lists, and sets the language", () => {

@@ -43,3 +43,10 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): Changes {
 }
 
 export const changeCount = (c: Changes) => c.added.length + c.removed.length + c.modified.length;
+
+/** null when nothing changed. */
+export function folderChange(prev: Snapshot | null, next: Snapshot): Changes | null {
+  if (!prev) return null; // first look: remember, do not report every file as new
+  const c = diffSnapshots(prev, next);
+  return changeCount(c) ? c : null;
+}

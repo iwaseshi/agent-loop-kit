@@ -1,0 +1,10 @@
+{
+  // Development tools (npm run new-loop). Not part of the app: nothing in src/ uses them.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../dist/tools",
+    "tsBuildInfoFile": "../dist/.tsbuildinfo/tools.tsbuildinfo"
+  },
+  "include": ["*.ts"]
+}

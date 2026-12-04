@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { paths } from "../infra/paths.js";
-import type { Changes } from "./snapshot.js";
+import type { Changes } from "../../../framework/harness/sensors/folder.js";
 import type { Digest } from "./summarize.js";
 
 // Trace: every digest is kept as a Markdown file the user can read later.
