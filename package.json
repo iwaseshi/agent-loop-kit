@@ -1,0 +1,32 @@
+{
+  "name": "agent-loop-kit",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "A template for agent loops on the Claude Agent SDK: Claude judges, code decides when, what is allowed, where to stop and what to remember",
+  "type": "module",
+  "bin": {
+    "agent-loop-kit": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -b && chmod +x dist/cli.js",
+    "typecheck": "tsc -b",
+    "dev": "tsc -b && tsx src/cli.ts",
+    "test": "tsc -b && node --import tsx --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.334",
+    "@google/genai": "3.7.0",
+    "commander": "15.1.0",
+    "openai": "7.69.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.0",
+    "tsx": "4.20.3",
+    "typescript": "5.8.3"
+  }
+}

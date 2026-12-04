@@ -1,0 +1,38 @@
+# Dependency updates. Each update arrives as a pull request, and CI
+# (.github/workflows/ci.yml) builds and tests it, so a breaking SDK change shows
+# up as a red check, not in a running loop.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait a few days after a release: most broken or malicious releases are pulled by then.
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 10
+    groups:
+      # The AI SDKs, one pull request for minor and patch updates.
+      # Major updates come one by one: they are where adapters break.
+      ai-sdks:
+        patterns:
+          - "@anthropic-ai/claude-agent-sdk"
+          - "openai"
+          - "@google/genai"
+        update-types:
+          - minor
+          - patch
+      dev-tools:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+    labels:
+      - dependencies
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    labels:
+      - dependencies

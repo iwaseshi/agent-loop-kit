@@ -1,0 +1,14 @@
+{
+  // The entry point only. It may use any loop and the framework.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "tsBuildInfoFile": "../dist/.tsbuildinfo/cli.tsbuildinfo" },
+  "files": ["cli.ts"],
+  "references": [
+    { "path": "framework/infra" },
+    { "path": "framework/harness" },
+    { "path": "framework/app" },
+    { "path": "loops/digest/infra" },
+    { "path": "loops/digest/harness" },
+    { "path": "loops/digest/app" }
+  ]
+}

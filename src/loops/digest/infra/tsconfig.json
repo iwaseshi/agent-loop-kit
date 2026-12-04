@@ -1,0 +1,6 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": { "tsBuildInfoFile": "../../../../dist/.tsbuildinfo/digest-infra.tsbuildinfo" },
+  "include": ["**/*.ts"],
+  "references": [{ "path": "../../../framework/infra" }]
+}

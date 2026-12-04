@@ -1,0 +1,19 @@
+{
+  // Shared by every project under src/. Paths here resolve relative to this file,
+  // so all projects emit into one dist/ tree that mirrors src/.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    // composite = this folder is a project; importing a file of a project that
+    // is not in "references" fails to compile (TS6307). That is how the
+    // dependency rules are enforced. See test/architecture.test.ts.
+    "composite": true,
+    "declaration": true
+  }
+}

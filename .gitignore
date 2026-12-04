@@ -1,0 +1,21 @@
+# dependencies / build output
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# secrets and local environment
+.env
+.env.*
+!.env.example
+.npmrc
+
+# local tool state (the CLI keeps its own state outside the repo; this guards against AGENT_LOOP_KIT_HOME=./...)
+.agent-loop-kit/
+*.log
+
+# editor / OS / agent-local settings
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json
