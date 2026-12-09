@@ -143,9 +143,25 @@ agent-loop-kit digest watch    # 動かし続ける（Ctrl-C で止める）
 
 ## このテンプレートから自分のプロジェクトを始める
 
-1. フォルダをコピーして（`node_modules` と `dist` は除く）、名前を付ける。
+1. 複製する。GitHub の「Use this template」を使うか、clone する（`node_modules` と `dist` は除く）。
 2. アプリ名を変える。`kit.json`（`app`：コマンド名と、`~/.config`・`~/.local/state`・`~/.cache` の下のフォルダ名。`homeEnv`：それらのフォルダを移す環境変数）と、`package.json`（`name` と、`bin` のキー）です。`src/framework/` は書き換えないので、あとで framework の更新をそのまま取り込めます。
 3. `npm run new-loop` で自分のループを作る（[ループの追加方法](#ループの追加方法)を参照）。それまで `loops/digest/` は見本として残しておき、その後で消す。消すのはフォルダ、`test/digest.test.ts`、`src/tsconfig.json` の参照、`src/cli.ts` の2行です。`src/cli.ts` の `// new-loop:` のコメントは残す。生成ツールはそこにループを足します。
+
+### Kit の更新を取り込む
+
+```sh
+npm run kit:update -- --dry-run   # 何が変わるかだけを見る
+npm run kit:update                # 取り込み、npm install と npm test まで実行する
+```
+
+複製したリポジトリが、Kit と git の履歴を共有している必要はありません。`kit:update` はファイルごとに、3つの版を比べます。前回取り込んだ Kit（`kit.json` に記録。初回は、手元のファイルを Kit の履歴と照らし合わせて見つけます）、手元のファイル、今の Kit です。
+
+- 手元で変えていないファイルは、Kit の新しい版になります。Kit が変えていないファイルは、手元のままです。
+- 両方で変えたファイルは合成します。同じ行を変えていたら、衝突の印を残して一覧に出します。
+- 自分のファイルには触れません。`kit.manifest.json` の `local` にあるもの（README、`LICENSE`、`kit.json`、`src/loops/` など）です。消した見本は戻らず、`framework/` に足した部品も残ります。
+- 未 commit の変更があると動きません。更新の全体を `git diff` で確かめ、git で元に戻せるようにするためです。
+
+更新は、ルールのファイル（アーキテクチャテスト、CI など）を変えることがあります。PR にしてください。`rules` の検査がそれらを一覧に出すので、確かめたうえで `rules-change` ラベルを付けます。`kit:update` ができる前に作ったプロジェクトでは、初回だけ Kit 側のものを動かします：`npx tsx <Kit の clone>/tools/kit-update.ts`。
 
 ## 構成：フレームワークとループ
 
@@ -237,6 +253,7 @@ npm run typecheck   # tsc -b：全プロジェクトをコンパイルし、依�
 npm test            # tsc -b のあと、tsx で node:test を実行する
 npm run dev -- digest list
 npm run new-loop    # ループを作る（「ループの追加方法」を参照）
+npm run kit:update  # Kit の新しい版を取り込む（「Kit の更新を取り込む」を参照）
 ```
 
 テストは `kit.json` の `homeEnv` の変数（`AGENT_LOOP_KIT_HOME=<フォルダ>`）を設定するので、あなたの実際のフォルダには触りません。本物の AI も呼びません。壁と出口は、決まった手順で動く偽のモデルで確かめます。本物の `openai` と `@google/genai` の SDK は手元の偽のサーバーにつなぎ、送るリクエストの形を確かめます。

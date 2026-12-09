@@ -13,7 +13,8 @@
     "typecheck": "tsc -b",
     "dev": "tsc -b && tsx src/cli.ts",
     "test": "tsc -b && node --import tsx --test test/*.test.ts",
-    "new-loop": "tsx tools/new-loop.ts"
+    "new-loop": "tsx tools/new-loop.ts",
+    "kit:update": "tsx tools/kit-update.ts"
   },
   "engines": {
     "node": ">=26"

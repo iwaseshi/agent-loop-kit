@@ -143,9 +143,25 @@ Configuration lives in `~/.config/agent-loop-kit/loops/digest/config.json`:
 
 ## Starting your own project from this template
 
-1. Copy the folder (without `node_modules` and `dist`) and give it a name.
+1. Make a copy: "Use this template" on GitHub, or clone it (without `node_modules` and `dist`).
 2. Rename the app in `kit.json` (`app`: the command name and the folder under `~/.config`, `~/.local/state` and `~/.cache`; `homeEnv`: the variable that moves those folders) and in `package.json` (`name`, and the key under `bin`). Nothing in `src/framework/` needs to change, so later updates of the framework can be taken over as they are.
 3. Create your loop with `npm run new-loop` (see [Adding a loop](#adding-a-loop)). Keep `loops/digest/` as a reference until then, then delete it: its folder, `test/digest.test.ts`, its entries in `src/tsconfig.json`, and its two lines in `src/cli.ts`. Keep the `// new-loop:` comments in `src/cli.ts`; the generator adds loops there.
+
+### Taking over updates of the kit
+
+```sh
+npm run kit:update -- --dry-run   # what would change
+npm run kit:update                # take it over, then npm install and npm test
+```
+
+Your copy does not have to share git history with the kit. `kit:update` works file by file, comparing three versions: the kit as you last took it (recorded in `kit.json`; on the first run it is found by matching your files against the kit's history), your file, and the kit now.
+
+- A file you did not change becomes the kit's new version. A file the kit did not change stays as you have it.
+- A file you both changed is merged; changes to the same lines are left with conflict markers and listed.
+- Your own files are never touched: those listed under `local` in `kit.manifest.json` (README, `LICENSE`, `kit.json`, `src/loops/`, ...). A sample you deleted is not brought back, and parts you added to `framework/` are kept.
+- It refuses to run with uncommitted changes, so the whole update can be reviewed with `git diff` and undone with git.
+
+An update may change rule files (the architecture tests, CI, ...). Put it in a pull request: the `rules` check will list them, and you add the `rules-change` label after reviewing them. A project made before `kit:update` existed can run the kit's copy once: `npx tsx <a clone of the kit>/tools/kit-update.ts`.
 
 ## Architecture: the framework and loops
 
@@ -237,6 +253,7 @@ npm run typecheck   # tsc -b: compiles every project and enforces the dependency
 npm test            # tsc -b, then node:test via tsx
 npm run dev -- digest list
 npm run new-loop    # create a loop (see "Adding a loop")
+npm run kit:update  # take over the kit's newer version (see "Taking over updates of the kit")
 ```
 
 Tests set the `homeEnv` variable from `kit.json` (`AGENT_LOOP_KIT_HOME=<dir>`) so they never touch your real folders. They call no real AI: a scripted fake model checks the walls and exits, and the real `openai` and `@google/genai` SDKs are pointed at a local fake server to check the requests they send.
