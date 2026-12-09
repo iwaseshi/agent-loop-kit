@@ -34,6 +34,15 @@ export function digestPrompt(changes: Changes, language: string): string {
     .join("\n\n");
 }
 
+/** Checks code can make on a digest beyond its schema. Each problem rejects it. */
+export function verifyDigest(changes: Changes, digest: Digest): string[] {
+  const problems: string[] = [];
+  if (!digest.headline.trim()) problems.push("the headline is empty");
+  const changed = new Set([...changes.added, ...changes.modified, ...changes.removed]);
+  for (const c of digest.changes) if (!changed.has(c.file)) problems.push(`it describes ${c.file}, which did not change`);
+  return problems;
+}
+
 export async function summarize(dir: string, changes: Changes, cfg: Pick<Config, "language" | "ai" | "limits">): Promise<{ digest: Digest; costUsd: number; ai: string }> {
   const run = await runAgent({
     prompt: digestPrompt(changes, cfg.language),

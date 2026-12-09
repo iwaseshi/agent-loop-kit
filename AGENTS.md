@@ -58,7 +58,7 @@ Run `npm test`. It must pass before you change anything; if it does not, stop an
 
 Change one thing at a time and run `npm test` after each.
 
-1. `harness/ask.ts`: the `Answer` schema (each `.describe()` is an instruction the AI sees) and `buildPrompt`. If the answer should decide whether to notify, add a field for it (e.g. `worthNotifying: z.boolean()`) and use it in `deliver`.
+1. `harness/ask.ts`: the `Answer` schema (each `.describe()` is an instruction the AI sees), `buildPrompt`, and `verifyAnswer`: add every check code can make on an answer ("each file it names is one that changed", "each price it quotes is in the output"). A rejected answer is paid for and retried, so prefer checks over asking the AI to be careful. If the answer should decide whether to notify, add a field for it (e.g. `worthNotifying: z.boolean()`) and use it in `deliver`.
 2. `test/<name>.test.ts`: update the fake answer to the new `Answer`, and add a test for each behavior you add.
 3. Only if the source needs to differ: change `look` / `findWork` in `app/cycle.ts`. Put new sensor code in the loop's `harness/`, or in `framework/harness/sensors/` if it is generic and knows nothing about this loop. `findWork` returns `null` when there is nothing to do; that is what keeps idle cycles free.
 4. Only if results go elsewhere: change `deliver` in `app/cycle.ts`. `deliver` runs after the cost is recorded; what was seen is saved only after `deliver` succeeds, so a failed delivery is retried next cycle.

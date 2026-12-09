@@ -101,3 +101,22 @@ test("prompt: lists the changes, caps long lists, and sets the language", () => 
   assert.match(p, /- m\.md/);
   assert.match(p, /in Japanese/);
 });
+
+test("verify: a digest about files that did not change is rejected, paid for, and the change is tried again", async () => {
+  const dir = register("inventive");
+  const cfg = loadConfig();
+  cfg.dailyCostCapUsd = 1000; // an earlier test used up today's cap in this shared home
+  saveConfig(cfg);
+  await runCycle("inventive", fakeAI().deps);
+  fs.writeFileSync(path.join(dir, "b.md"), "two");
+  const before = costToday(home);
+  const inventing = {
+    summarize: async () => ({ digest: { headline: "h", changes: [{ file: "made-up.md", summary: "?" }], attention: [] }, costUsd: 0.03, ai: "fake" }),
+    notify: async () => {},
+  };
+  await assert.rejects(runCycle("inventive", inventing), /rejected: it describes made-up\.md, which did not change/);
+  assert.ok(Math.abs(costToday(home) - before - 0.03) < 1e-9);
+  const ai = fakeAI();
+  assert.equal((await runCycle("inventive", ai.deps)).kind, "done");
+  assert.deepEqual(ai.calls[0].added, ["b.md"]);
+});

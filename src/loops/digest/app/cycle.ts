@@ -6,7 +6,7 @@ import { notify as osNotify } from "../../../framework/infra/notify.js";
 import { loadConfig } from "../infra/config.js";
 import { expandHome, home } from "../infra/paths.js";
 import { renderDigestMarkdown, writeDigest } from "../harness/digests.js";
-import { summarize as aiSummarize, type Digest } from "../harness/summarize.js";
+import { summarize as aiSummarize, verifyDigest, type Digest } from "../harness/summarize.js";
 
 // The digest loop's four steps. The order around them (skip when nothing
 // changed, the daily cap, recording cost, remembering what was seen only after
@@ -15,6 +15,7 @@ import { summarize as aiSummarize, type Digest } from "../harness/summarize.js";
 //   look:      the folder's file list (code, free)
 //   findWork:  which files were added, modified or removed
 //   act:       the AI reads them and writes a digest
+//   verify:    every file it describes must be one that changed
 //   deliver:   save the digest as Markdown, notify
 
 export type DigestResult = Awaited<ReturnType<typeof aiSummarize>>;
@@ -50,6 +51,7 @@ export async function runCycle(target: string, deps: Partial<CycleDeps> = {}): P
       const result = await d.summarize(dir, changes, cfg);
       return { result, costUsd: result.costUsd };
     },
+    verify: (changes, result) => verifyDigest(changes, result.digest),
     deliver: async (changes, result, costUsd) => {
       const at = d.now();
       const file = writeDigest(target, renderDigestMarkdown(target, result.digest, changes, costUsd, at, result.ai), at);

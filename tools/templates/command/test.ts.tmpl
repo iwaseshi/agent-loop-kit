@@ -74,6 +74,17 @@ test("__loop__: a failed run is paid for, and the same change is tried again", a
   assert.deepEqual(ai.calls[0].addedLines, ["c"]);
 });
 
+test("__loop__: an answer that fails verifyAnswer is paid for, not kept, and the work is tried again", async () => {
+  const file = register("vague");
+  await runCycle("vague", fakeAI().deps);
+  fs.writeFileSync(file, "a\nc\n");
+  const before = costToday(home);
+  const empty = { ask: async () => ({ answer: { headline: " ", points: [], attention: [] }, costUsd: 0.03, ai: "fake" }), notify: async () => {} };
+  await assert.rejects(runCycle("vague", empty), /rejected: the headline is empty/);
+  assert.ok(Math.abs(costToday(home) - before - 0.03) < 1e-9);
+  assert.equal((await runCycle("vague", fakeAI().deps)).kind, "done");
+});
+
 test("__loop__: at the daily cap the AI is not called, and the change waits", async () => {
   const file = register("capped");
   const ai = fakeAI();
