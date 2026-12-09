@@ -50,19 +50,19 @@ const projects = walk(SRC)
 function allowed(from: string, to: string): string | null {
   const a = locate(from);
   const b = locate(to);
-  if (b.unit === "cli") return "nothing may depend on the entry point";
+  if (b.unit === "cli") return "nothing may depend on the entry point: move what you need out of cli.ts into the loop or into framework/";
   if (a.unit === "cli") return null;
-  if (a.unit === "framework" && b.unit !== "framework") return "framework/ must not depend on a loop";
-  if (b.unit.startsWith("loops/") && a.unit !== b.unit) return "loops must not depend on each other";
+  if (a.unit === "framework" && b.unit !== "framework") return "framework/ must not depend on a loop: make the framework part generic (take what it needs as a parameter), or move the code into the loop";
+  if (b.unit.startsWith("loops/") && a.unit !== b.unit) return "loops must not depend on each other: move the shared part into framework/, written without knowledge of either loop (do not copy it)";
   const la = LAYERS.indexOf(a.layer!);
   const lb = LAYERS.indexOf(b.layer!);
-  if (a.unit === b.unit ? lb >= la : lb > la) return `${a.layer} must not depend on ${b.unit}/${b.layer} (layers: ${LAYERS.slice().reverse().join(" → ")})`;
+  if (a.unit === b.unit ? lb >= la : lb > la) return `${a.layer} must not depend on ${b.unit}/${b.layer} (layers: ${LAYERS.slice().reverse().join(" → ")}): move the code down to a lower layer, or pass what it needs in as a parameter`;
   return null;
 }
 
 test("architecture: tsconfig references follow the dependency rules", () => {
   const bad = projects.flatMap((p) => p.refs.map((r) => [p.dir, r, allowed(p.dir, r)] as const).filter(([, , why]) => why).map(([a, b, why]) => `${a} → ${b}: ${why}`));
-  assert.deepEqual(bad, []);
+  assert.deepEqual(bad, [], "fix the import, not the references: see the reason after each entry");
 });
 
 test("architecture: every source file belongs to a layer project", () => {
@@ -89,5 +89,5 @@ test("architecture: framework/ uses only node:* and its allowed packages", () =>
       return !spec.startsWith("node:") && !FRAMEWORK_PACKAGES.includes(pkg);
     })
     .map(([f, spec]) => `${f} imports "${spec}"`);
-  assert.deepEqual(bad, []);
+  assert.deepEqual(bad, [], "framework/ may use only node:* and FRAMEWORK_PACKAGES: use the package in a loop instead. Adding it to the list is a change to the rules, for the owner to decide");
 });

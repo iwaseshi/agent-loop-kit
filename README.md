@@ -198,7 +198,12 @@ The framework parts that touch disk (the cost ledger, the lock, the schedule) ta
 - **Shortcuts fail fast, including an AI's.** When a coding agent adds a loop, the usual shortcut is to import a helper from an existing loop or to bend the framework for one case. Both fail at compile time, and the agent sees the error and fixes it before a human has to notice in review.
 - **Judgment is kept apart from the interface.** `harness` cannot depend on `app`, so the logic does not depend on the terminal UI, and the UI could be replaced by changing `app` only.
 
-What the rules do **not** catch: copying code from another loop, loop-specific ideas written into the framework without importing anything, and edits to the rules themselves (`tsconfig.json` references, `test/architecture.test.ts`). Those still need review. External limits (API rate limits, the Claude plan's usage limits) are shared between loops.
+**The rules guard themselves too.** A wrong reference in any layer's `tsconfig.json` is caught by the architecture tests. What could loosen the rules is a change to the enforcers: the architecture tests, the compiler settings, the `scripts` in `package.json`, CI, or the coding agent's permissions. Two things stand in the way:
+
+- **In Claude Code, it cannot happen by accident.** `.claude/settings.json` denies editing those files, and asks you before any command that runs the app (and could call a paid AI).
+- **In a pull request, it cannot pass unnoticed, whoever made it.** The `rules` check (`.github/workflows/rules.yml`) fails when a pull request touches them, until the owner adds the `rules-change` label. It runs the copy on the main branch (`pull_request_target`), so a pull request cannot switch it off for itself.
+
+What the rules do **not** catch: copying code from another loop, and loop-specific ideas written into the framework without importing anything. Those still need review. The Claude Code walls do not cover shell commands that edit files, or other agents; the `rules` check covers every pull request. External limits (API rate limits, the Claude plan's usage limits) are shared between loops.
 
 ### Adding a loop
 

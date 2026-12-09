@@ -14,11 +14,11 @@ Read `README.md` for the full picture. This file is what you need to work here.
 
 ## Rules
 
-- **Dependencies:** `cli.ts → loops/<name>/ → framework/`, and inside each `app → harness → infra`. A loop never imports another loop; `framework/` never knows about a loop. The compiler enforces this (TS6307). Fix the import, never the rule: do not edit `references` in a `tsconfig.json` to silence an error, and do not edit `test/architecture.test.ts`.
+- **Dependencies:** `cli.ts → loops/<name>/ → framework/`, and inside each `app → harness → infra`. A loop never imports another loop; `framework/` never knows about a loop. The compiler enforces this: importing from a project that is not in your folder's `references` fails with TS6307. Fix the import, never the rule: a reference that breaks the rules fails `test/architecture.test.ts`, and its message says how to fix the code. Do not edit the architecture tests, `tsconfig.base.json`, the root `tsconfig.json`, the `scripts` in `package.json`, `.github/` or `.claude/settings.json`: in Claude Code these edits are denied, and in a pull request the `rules` check fails until the owner allows it.
 - **"Is there work?" is code.** A loop calls the AI only after plain code has found something to do. Idle cycles cost $0. If the user describes a judgment ("when something important happens"), split it: code detects the change, the AI judges it.
 - **The AI is called only through `runAgent`** (`framework/harness/agent.ts`), with a zod schema, `maxTurns`, `maxBudgetUsd`, `timeoutMs`, and in `read` only the folders it must read (`[]` if none). Never import an AI SDK in a loop.
 - **Do not loosen a wall or an exit to make something pass**: no wider `read`, no higher caps than the user agreed to, no catching and ignoring `AgentError`.
-- **Spending money needs the user's yes.** Tests use a fake AI and cost nothing. A real `run` after a change calls the AI: ask first.
+- **Spending money needs the user's yes.** Tests use a fake AI and cost nothing. A real `run` after a change calls the AI: ask first. In Claude Code, every command that runs the app asks the user anyway.
 
 ## Creating a new loop with the user
 

@@ -1,0 +1,33 @@
+name: rules
+
+# Flags pull requests that change the rules themselves (the architecture tests,
+# compiler settings, CI, the coding agent's permission walls). See
+# .github/scripts/rules-guard.mjs.
+#
+# pull_request_target runs the base branch's copy of this workflow, so a pull
+# request cannot switch the check off for itself. It is safe here because
+# nothing from the pull request is checked out or run.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - run: node .github/scripts/rules-guard.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}

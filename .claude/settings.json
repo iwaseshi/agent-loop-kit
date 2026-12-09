@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/test/architecture.test.ts)",
+      "Edit(/tsconfig.base.json)",
+      "Edit(/tsconfig.json)",
+      "Edit(/.github/**)",
+      "Edit(/.claude/settings.json)"
+    ],
+    "ask": [
+      "Bash(npm run dev:*)",
+      "Bash(npx tsx src/cli.ts:*)",
+      "Bash(tsx src/cli.ts:*)",
+      "Bash(node --import tsx src/cli.ts:*)",
+      "Bash(node dist/cli.js:*)",
+      "Bash(agent-loop-kit:*)"
+    ]
+  }
+}
