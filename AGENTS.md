@@ -11,6 +11,7 @@ Read `README.md` for the full picture. This file is what you need to work here.
 | `npm test` | Compiles every project (`tsc -b`) and runs all tests. Must pass before you finish. |
 | `npm run dev -- <args>` | Runs the CLI from source, e.g. `npm run dev -- digest run`. |
 | `npm run new-loop -- --help` | Generates a new loop (see below). |
+| `npm run kit:update` | Takes over the kit's newer version. Only when the user asks: it changes many files and may need conflicts resolved. |
 
 ## Rules
 
