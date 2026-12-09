@@ -3,13 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { HOME_ENV } from "../src/framework/infra/app.js";
 import { z } from "zod";
 
 // Tests for the AI layer (src/framework/harness/ai, src/framework/app/setup.ts).
 // No real AI is called: a scripted fake stands in for each SDK, so these check
 // the harness itself (walls, exits, contract) and the message conversions.
 
-process.env.AGENT_LOOP_KIT_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "ai-"));
+process.env[HOME_ENV] = fs.mkdtempSync(path.join(os.tmpdir(), "ai-"));
 const { runReadTool, READ_TOOLS } = await import("../src/framework/harness/ai/tools.js");
 const { runToolLoop, SUBMIT, costOf } = await import("../src/framework/harness/ai/loop.js");
 const { AgentError } = await import("../src/framework/harness/ai/types.js");

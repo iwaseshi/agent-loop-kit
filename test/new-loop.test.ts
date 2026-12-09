@@ -38,7 +38,7 @@ test("new-loop: answers that are code-like stay text in the generated code", () 
 test("new-loop: generated loops (folder and command) compile, follow the architecture and pass their tests", { timeout: 300_000 }, () => {
   const repo = path.resolve(".");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "new-loop-"));
-  for (const p of ["src", "tools", "tsconfig.json", "tsconfig.base.json", "package.json"]) fs.cpSync(path.join(repo, p), path.join(tmp, p), { recursive: true });
+  for (const p of ["src", "tools", "kit.json", "tsconfig.json", "tsconfig.base.json", "package.json"]) fs.cpSync(path.join(repo, p), path.join(tmp, p), { recursive: true });
   fs.mkdirSync(path.join(tmp, "test"));
   fs.copyFileSync(path.join(repo, "test/architecture.test.ts"), path.join(tmp, "test/architecture.test.ts"));
   fs.symlinkSync(path.join(repo, "node_modules"), path.join(tmp, "node_modules"));

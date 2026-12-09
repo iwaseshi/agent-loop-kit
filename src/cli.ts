@@ -3,6 +3,7 @@ import readline from "node:readline/promises";
 import { Command } from "commander";
 import { runSetup, type SetupIO } from "./framework/app/setup.js";
 import { aiProblems, describeAi, loadAiSettings } from "./framework/harness/ai/settings.js";
+import { APP } from "./framework/infra/app.js";
 import { register as registerDigest } from "./loops/digest/app/commands.js";
 // new-loop: imports of loops go above this line.
 
@@ -45,7 +46,7 @@ async function setup(): Promise<void> {
 }
 
 const program = new Command();
-program.name("agent-loop-kit").description("Agent loops with a harness: the AI judges, code decides the rest").version("0.1.0");
+program.name(APP).description("Agent loops with a harness: the AI judges, code decides the rest").version("0.1.0");
 
 program
   .command("setup")
@@ -57,7 +58,7 @@ program
   .description("show which AI is used")
   .action(() => {
     const ai = loadAiSettings();
-    if (!ai) return console.log("no AI chosen yet (run: agent-loop-kit setup)");
+    if (!ai) return console.log(`no AI chosen yet (run: ${APP} setup)`);
     console.log(describeAi(ai));
     for (const p of aiProblems(ai)) console.log(`  still needed: ${p}`);
   });
@@ -74,8 +75,8 @@ const needsAi = first !== undefined && !asksForHelp && !["setup", "ai"].includes
 
 async function main() {
   if (needsAi && !loadAiSettings()) {
-    if (!process.stdin.isTTY) throw new Error("no AI chosen yet: run `agent-loop-kit setup` in a terminal first");
-    console.log("First run: choose the AI this tool will use. (Change it later with `agent-loop-kit setup`.)\n");
+    if (!process.stdin.isTTY) throw new Error(`no AI chosen yet: run \`${APP} setup\` in a terminal first`);
+    console.log(`First run: choose the AI this tool will use. (Change it later with \`${APP} setup\`.)\n`);
     await setup();
     console.log("");
   }

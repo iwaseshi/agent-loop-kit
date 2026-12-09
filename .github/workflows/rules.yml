@@ -21,7 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            /.github/scripts/
+            /kit.manifest.json
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - run: node .github/scripts/rules-guard.mjs
         env:

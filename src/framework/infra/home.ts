@@ -1,20 +1,18 @@
 import os from "node:os";
 import path from "node:path";
+import { APP, HOME_ENV } from "./app.js";
 
 // Where each loop keeps its files. Every loop gets its own config, state and
 // cache folder, derived from its name, so two loops can never write to the same
 // file: the framework parts that touch disk (cost ledger, lock, schedule) take a
 // LoopHome instead of a path, and a loop cannot point them elsewhere.
 //
-//   ~/.config/agent-loop-kit/loops/<name>/
-//   ~/.local/state/agent-loop-kit/loops/<name>/
-//   ~/.cache/agent-loop-kit/loops/<name>/
+//   ~/.config/<app>/loops/<name>/
+//   ~/.local/state/<app>/loops/<name>/
+//   ~/.cache/<app>/loops/<name>/
 //
-// AGENT_LOOP_KIT_HOME=<dir> moves everything to <dir>/{config,state,cache}/loops/<name>/
-// (used by tests).
-
-const APP = "agent-loop-kit"; // rename when you copy this template
-const HOME_ENV = "AGENT_LOOP_KIT_HOME";
+// <homeEnv>=<dir> moves everything to <dir>/{config,state,cache}/loops/<name>/
+// (used by tests). <app> and <homeEnv> come from kit.json (see app.ts).
 const LOOP_NAME = /^[a-z][a-z0-9-]*$/;
 
 export interface LoopHome {

@@ -3,9 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { HOME_ENV } from "../src/framework/infra/app.js";
 
 // Tests for src/framework/. Each test that touches disk gets its own home.
-const freshHome = (tag: string) => (process.env.AGENT_LOOP_KIT_HOME = fs.mkdtempSync(path.join(os.tmpdir(), `${tag}-`)));
+const freshHome = (tag: string) => (process.env[HOME_ENV] = fs.mkdtempSync(path.join(os.tmpdir(), `${tag}-`)));
 
 const { afterCycle, AUTO_PAUSE_AFTER, isDue } = await import("../src/framework/harness/scheduler.js");
 

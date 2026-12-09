@@ -3,11 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { HOME_ENV } from "../src/framework/infra/app.js";
 
 // Tests for the sample loop. The AI is replaced by a fake, so these check the
 // harness: when the AI is called, what it is given, and what is kept.
 
-process.env.AGENT_LOOP_KIT_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "digest-"));
+process.env[HOME_ENV] = fs.mkdtempSync(path.join(os.tmpdir(), "digest-"));
 const { loadConfig, saveConfig } = await import("../src/loops/digest/infra/config.js");
 const { home } = await import("../src/loops/digest/infra/paths.js");
 const { runCycle } = await import("../src/loops/digest/app/cycle.js");

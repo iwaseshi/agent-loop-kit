@@ -1,0 +1,27 @@
+{
+  "about": "Which files the kit treats specially. Read by the rules check (.github/scripts/rules-guard.mjs), by `npm run kit:update`, and checked against .claude/settings.json by test/kit.test.ts. Patterns: an exact path, or a folder ending in /**.",
+  "rules": {
+    "about": "The enforcers of the rules. A pull request that changes one fails the rules check until the owner adds the rules-change label; Claude Code may not edit them. package.json:scripts means only the scripts of package.json.",
+    "paths": [
+      "test/architecture.test.ts",
+      "tsconfig.base.json",
+      "tsconfig.json",
+      ".github/**",
+      ".claude/settings.json",
+      "kit.manifest.json",
+      "package.json:scripts"
+    ]
+  },
+  "local": {
+    "about": "The project's own files: `npm run kit:update` never touches them. Everything else that came from the kit is updated by a three-way merge, so your own changes are kept.",
+    "paths": [
+      "README.md",
+      "README.ja.md",
+      "LICENSE",
+      "kit.json",
+      "package-lock.json",
+      "src/loops/**",
+      "test/digest.test.ts"
+    ]
+  }
+}

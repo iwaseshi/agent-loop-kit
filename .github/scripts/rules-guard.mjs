@@ -13,14 +13,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 
 const LABEL = "rules-change";
-/** Files whose change alters what the rules check, or whether they run at all. */
-const RULE_FILES = [
-  [/^test\/architecture\.test\.ts$/, "the architecture tests"],
-  [/^tsconfig\.base\.json$/, "the shared compiler settings (composite is what enforces the references)"],
-  [/^tsconfig\.json$/, "the root project list"],
-  [/^\.github\//, "CI, Dependabot and this check"],
-  [/^\.claude\/settings\.json$/, "the coding agent's permission walls"],
-];
+
+// The list of rule files is kit.manifest.json, read from the base branch like this script.
+const manifest = JSON.parse(fs.readFileSync(new URL("../../kit.manifest.json", import.meta.url), "utf8"));
+const RULES = manifest.rules.paths;
+const SCRIPTS = "package.json:scripts";
+const matches = (pattern, file) => (pattern.endsWith("/**") ? file.startsWith(pattern.slice(0, -2)) : file === pattern);
+const ruleFor = (file) => RULES.find((p) => p !== SCRIPTS && matches(p, file));
 
 const { REPO, PR, BASE_SHA, HEAD_SHA } = process.env;
 const labels = JSON.parse(process.env.LABELS || "[]");
@@ -31,13 +30,13 @@ const files = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${REPO}/pull
 const hits = [];
 for (const f of files) {
   for (const name of [f.filename, f.previous_filename].filter(Boolean)) {
-    const rule = RULE_FILES.find(([re]) => re.test(name));
-    if (rule) hits.push(`${name} (${f.status}): ${rule[1]}`);
+    const rule = ruleFor(name);
+    if (rule) hits.push(`${name} (${f.status}), listed as ${rule} in kit.manifest.json`);
   }
 }
 
 // package.json changes all the time (dependency updates); only its scripts decide what `npm test` runs.
-if (files.some((f) => f.filename === "package.json")) {
+if (RULES.includes(SCRIPTS) && files.some((f) => f.filename === "package.json")) {
   const scripts = (ref) => {
     try {
       const body = JSON.parse(gh(["api", `repos/${REPO}/contents/package.json?ref=${ref}`]));

@@ -1,0 +1,4 @@
+{
+  "app": "agent-loop-kit",
+  "homeEnv": "AGENT_LOOP_KIT_HOME"
+}
