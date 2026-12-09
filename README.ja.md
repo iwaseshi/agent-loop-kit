@@ -80,6 +80,7 @@ AI のエージェントに「15分ごとにこのフォルダを見て、何が
 | `acquireLock` | `harness/lock.ts` | 1つのループは1つしか動かしません。落ちたプロセスが残したロックは置き換えます。 |
 | `readJson` / `writeJsonAtomic` / `appendJsonl` | `harness/store.ts` | 落ちても壊れない状態の保存（書き込みは原子的）と、追記だけの記録です。 |
 | `loopHome` | `infra/home.ts` | ループ名から、そのループ専用の設定・状態・キャッシュのフォルダを決めます。 |
+| `APP` / `HOME_ENV` | `infra/app.ts` | アプリ名と、保存先を移す環境変数の名前です。`kit.json` から読みます。 |
 | `run` / `git` | `infra/exec.ts` | シェルを通さずに、時間切れ付きでコマンドを実行します。 |
 | `notify` | `infra/notify.ts` | macOS の通知を出します（ほかの OS では何もしません）。 |
 | `parseDuration` / `hhmm` | `infra/duration.ts` | `30s` / `15m` / `1h` の解析と、ログに出す時刻です。 |
@@ -143,7 +144,7 @@ agent-loop-kit digest watch    # 動かし続ける（Ctrl-C で止める）
 ## このテンプレートから自分のプロジェクトを始める
 
 1. フォルダをコピーして（`node_modules` と `dist` は除く）、名前を付ける。
-2. アプリ名を変える。`package.json` の `name` と `bin`、`src/framework/infra/home.ts` の `APP` と `HOME_ENV` です。コマンド名と、`~/.config`・`~/.local/state`・`~/.cache` の下のフォルダ名がこれで決まります。
+2. アプリ名を変える。`kit.json`（`app`：コマンド名と、`~/.config`・`~/.local/state`・`~/.cache` の下のフォルダ名。`homeEnv`：それらのフォルダを移す環境変数）と、`package.json`（`name` と、`bin` のキー）です。`src/framework/` は書き換えないので、あとで framework の更新をそのまま取り込めます。
 3. `npm run new-loop` で自分のループを作る（[ループの追加方法](#ループの追加方法)を参照）。それまで `loops/digest/` は見本として残しておき、その後で消す。消すのはフォルダ、`test/digest.test.ts`、`src/tsconfig.json` の参照、`src/cli.ts` の2行です。`src/cli.ts` の `// new-loop:` のコメントは残す。生成ツールはそこにループを足します。
 
 ## 構成：フレームワークとループ
@@ -238,7 +239,7 @@ npm run dev -- digest list
 npm run new-loop    # ループを作る（「ループの追加方法」を参照）
 ```
 
-テストは `AGENT_LOOP_KIT_HOME=<フォルダ>` を設定するので、あなたの実際のフォルダには触りません。本物の AI も呼びません。壁と出口は、決まった手順で動く偽のモデルで確かめます。本物の `openai` と `@google/genai` の SDK は手元の偽のサーバーにつなぎ、送るリクエストの形を確かめます。
+テストは `kit.json` の `homeEnv` の変数（`AGENT_LOOP_KIT_HOME=<フォルダ>`）を設定するので、あなたの実際のフォルダには触りません。本物の AI も呼びません。壁と出口は、決まった手順で動く偽のモデルで確かめます。本物の `openai` と `@google/genai` の SDK は手元の偽のサーバーにつなぎ、送るリクエストの形を確かめます。
 
 ### SDK を最新に保つ
 

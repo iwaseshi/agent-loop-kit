@@ -13,6 +13,8 @@ import { parseArgs } from "node:util";
 // without a terminal: npm run new-loop -- --name ... --source ... --yes
 
 const ROOT = path.resolve(import.meta.dirname, "..");
+/** The app's command name (kit.json), for the help text. */
+const APP = (JSON.parse(fs.readFileSync(path.join(ROOT, "kit.json"), "utf8")) as { app: string }).app;
 const TEMPLATES = path.join(import.meta.dirname, "templates");
 const LOOP_NAME = /^[a-z][a-z0-9-]*$/; // the same rule as loopHome()
 const RESERVED = new Set(["setup", "ai", "help"]);
@@ -119,7 +121,7 @@ const HELP = `Create a new loop.
   npm run new-loop                      asks each question
   npm run new-loop -- [flags] [--yes]   flags answer them; --yes takes the defaults for the rest
 
-  --name <name>          loop name: lowercase letters, digits and - (also the command: agent-loop-kit <name>)
+  --name <name>          loop name: lowercase letters, digits and - (also the command: ${APP} <name>)
   --description <text>   one line about what the loop does
   --source <kind>        what it watches:
                            folder   files in a folder (the AI may read them)

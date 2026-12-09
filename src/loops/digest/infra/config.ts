@@ -32,7 +32,7 @@ export const Config = z.object({
   /** Language the AI writes the digest in. */
   language: z.string().default("English"),
   /**
-   * Use this AI for this loop instead of the one chosen in `agent-loop-kit setup`
+   * Use this AI for this loop instead of the one chosen in `<app> setup`
    * (same shape as ai.json). Checked by the framework when the loop calls the AI.
    */
   ai: z.record(z.string(), z.unknown()).optional(),

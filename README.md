@@ -80,6 +80,7 @@ On the first run, `agent-loop-kit` asks which AI to use; change it any time with
 | `acquireLock` | `harness/lock.ts` | One running copy per loop; stale locks from crashes are replaced. |
 | `readJson` / `writeJsonAtomic` / `appendJsonl` | `harness/store.ts` | State that survives crashes (atomic writes) and an append-only trace. |
 | `loopHome` | `infra/home.ts` | Each loop's own config / state / cache folders, derived from its name. |
+| `APP` / `HOME_ENV` | `infra/app.ts` | The app's name and home variable, read from `kit.json`. |
 | `run` / `git` | `infra/exec.ts` | Commands without a shell, with timeouts. |
 | `notify` | `infra/notify.ts` | macOS notifications (silent elsewhere). |
 | `parseDuration` / `hhmm` | `infra/duration.ts` | `30s` / `15m` / `1h`, and times for log lines. |
@@ -143,7 +144,7 @@ Configuration lives in `~/.config/agent-loop-kit/loops/digest/config.json`:
 ## Starting your own project from this template
 
 1. Copy the folder (without `node_modules` and `dist`) and give it a name.
-2. Rename the app: `name` and `bin` in `package.json`, and `APP` and `HOME_ENV` in `src/framework/infra/home.ts`. They decide the command name and the folders under `~/.config`, `~/.local/state` and `~/.cache`.
+2. Rename the app in `kit.json` (`app`: the command name and the folder under `~/.config`, `~/.local/state` and `~/.cache`; `homeEnv`: the variable that moves those folders) and in `package.json` (`name`, and the key under `bin`). Nothing in `src/framework/` needs to change, so later updates of the framework can be taken over as they are.
 3. Create your loop with `npm run new-loop` (see [Adding a loop](#adding-a-loop)). Keep `loops/digest/` as a reference until then, then delete it: its folder, `test/digest.test.ts`, its entries in `src/tsconfig.json`, and its two lines in `src/cli.ts`. Keep the `// new-loop:` comments in `src/cli.ts`; the generator adds loops there.
 
 ## Architecture: the framework and loops
@@ -238,7 +239,7 @@ npm run dev -- digest list
 npm run new-loop    # create a loop (see "Adding a loop")
 ```
 
-Tests set `AGENT_LOOP_KIT_HOME=<dir>` so they never touch your real folders. They call no real AI: a scripted fake model checks the walls and exits, and the real `openai` and `@google/genai` SDKs are pointed at a local fake server to check the requests they send.
+Tests set the `homeEnv` variable from `kit.json` (`AGENT_LOOP_KIT_HOME=<dir>`) so they never touch your real folders. They call no real AI: a scripted fake model checks the walls and exits, and the real `openai` and `@google/genai` SDKs are pointed at a local fake server to check the requests they send.
 
 ### Keeping the SDKs up to date
 

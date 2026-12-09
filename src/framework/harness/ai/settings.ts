@@ -3,7 +3,7 @@ import { homeRoots } from "../../infra/home.js";
 import { readJson, writeJsonAtomic } from "../store.js";
 import { AiSettings, type Provider } from "./types.js";
 
-// Which AI the app uses, chosen once (agent-loop-kit setup) and shared by every
+// Which AI the app uses, chosen once (`<app> setup`) and shared by every
 // loop. A loop may override it for its own calls (AgentTask.ai).
 //
 // API keys are never stored: each provider reads its key from the environment.

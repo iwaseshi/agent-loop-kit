@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { APP } from "../infra/app.js";
 import { runAgent } from "../harness/agent.js";
 import { aiProblems, apiKeyEnv, aiSettingsFile, describeAi, loadAiSettings, saveAiSettings } from "../harness/ai/settings.js";
 import { PROVIDERS, type AiSettings, type Provider } from "../harness/ai/types.js";
 
-// Choosing the AI: asked on first run and by `agent-loop-kit setup`. API keys
+// Choosing the AI: asked on first run and by `<app> setup`. API keys
 // are not asked for or stored; the user sets them in the environment.
 
 export interface SetupIO {
@@ -90,7 +91,7 @@ async function chooseModel(io: SetupIO, models: string[]): Promise<string> {
 export async function runSetup(io: SetupIO, deps: SetupDeps = defaultSetupDeps): Promise<AiSettings> {
   const current = loadAiSettings();
   if (current) io.print(`Current AI: ${describeAi(current)}`);
-  io.print("Which AI should agent-loop-kit use?");
+  io.print(`Which AI should ${APP} use?`);
   const provider = PROVIDERS[await choose(io, "> ", PROVIDERS.map((p) => LABELS[p]))];
   const ai: AiSettings = { provider };
 
@@ -102,7 +103,7 @@ export async function runSetup(io: SetupIO, deps: SetupDeps = defaultSetupDeps):
 
   const keyEnv = apiKeyEnv(ai);
   const keyMissing = !!keyEnv && !deps.env[keyEnv];
-  if (keyMissing) io.print(`${keyEnv} is not set. Set it in your shell (e.g. in ~/.zshrc: export ${keyEnv}=...), then run \`agent-loop-kit setup\` again to pick a model from the list.`);
+  if (keyMissing) io.print(`${keyEnv} is not set. Set it in your shell (e.g. in ~/.zshrc: export ${keyEnv}=...), then run \`${APP} setup\` again to pick a model from the list.`);
 
   if (provider === "claude") {
     io.print(deps.env.ANTHROPIC_API_KEY ? "ANTHROPIC_API_KEY is set: calls are billed to that key." : "ANTHROPIC_API_KEY is not set: the Claude Code login is used, and usage counts against that plan.");

@@ -7,7 +7,7 @@ import { loadConfig, saveConfig } from "../infra/config.js";
 import { home } from "../infra/paths.js";
 import { describeChanges, describeDigest, runCycle } from "./cycle.js";
 
-// The loop's command group: `agent-loop-kit digest <command>`. run, list,
+// The loop's command group: `<app> digest <command>`. run, list,
 // remove, resume and watch come from the framework; this file adds `add`.
 
 export function register(program: Command): void {
