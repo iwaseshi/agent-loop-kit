@@ -13,3 +13,15 @@ export const Answer = z.object({
   attention: z.array(z.string()).describe("Things the owner should act on. Empty if none"),
 });
 export type Answer = z.infer<typeof Answer>;
+
+/**
+ * Checks code can make on an answer, beyond the schema. Each problem rejects the
+ * answer: it is paid for but not delivered, and the same work is tried again
+ * next cycle. Add checks against the work here (e.g. "every file it names is one
+ * that changed"): they are free, and they catch answers the AI made up.
+ */
+export function verifyAnswer(answer: Answer): string[] {
+  const problems: string[] = [];
+  if (!answer.headline.trim()) problems.push("the headline is empty");
+  return problems;
+}

@@ -64,7 +64,7 @@ test("new-loop: generated loops (folder and command) compile, follow the archite
   sh(process.execPath, [path.join(repo, "node_modules/typescript/bin/tsc"), "-b"]);
   const out = sh(process.execPath, ["--import", "tsx", "--test", "--test-reporter=tap", "test/architecture.test.ts", "test/kit-check-folder.test.ts", "test/kit-check-command.test.ts"]);
   assert.match(out, /# fail 0/);
-  assert.match(out, /# pass 13/);
+  assert.match(out, /# pass 16/); // 4 architecture tests + 6 per generated loop
   const help = sh(process.execPath, ["--import", "tsx", "src/cli.ts", "kit-check-command", "--help"]);
   for (const c of ["add", "list", "remove", "resume", "run", "watch"]) assert.match(help, new RegExp(`\\b${c}\\b`));
 });

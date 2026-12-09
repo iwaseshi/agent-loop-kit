@@ -11,15 +11,13 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { ruleChanges, SCRIPTS } from "./rules-match.mjs";
 
 const LABEL = "rules-change";
 
 // The list of rule files is kit.manifest.json, read from the base branch like this script.
 const manifest = JSON.parse(fs.readFileSync(new URL("../../kit.manifest.json", import.meta.url), "utf8"));
 const RULES = manifest.rules.paths;
-const SCRIPTS = "package.json:scripts";
-const matches = (pattern, file) => (pattern.endsWith("/**") ? file.startsWith(pattern.slice(0, -2)) : file === pattern);
-const ruleFor = (file) => RULES.find((p) => p !== SCRIPTS && matches(p, file));
 
 const { REPO, PR, BASE_SHA, HEAD_SHA } = process.env;
 const labels = JSON.parse(process.env.LABELS || "[]");
@@ -27,15 +25,8 @@ const gh = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 
 
 const files = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${REPO}/pulls/${PR}/files`])).flat();
 
-const hits = [];
-for (const f of files) {
-  for (const name of [f.filename, f.previous_filename].filter(Boolean)) {
-    const rule = ruleFor(name);
-    if (rule) hits.push(`${name} (${f.status}), listed as ${rule} in kit.manifest.json`);
-  }
-}
-
 // package.json changes all the time (dependency updates); only its scripts decide what `npm test` runs.
+let scriptsChanged = false;
 if (RULES.includes(SCRIPTS) && files.some((f) => f.filename === "package.json")) {
   const scripts = (ref) => {
     try {
@@ -45,8 +36,10 @@ if (RULES.includes(SCRIPTS) && files.some((f) => f.filename === "package.json"))
       return null;
     }
   };
-  if (scripts(BASE_SHA) !== scripts(HEAD_SHA)) hits.push("package.json: \"scripts\" (what npm test and the build run)");
+  scriptsChanged = scripts(BASE_SHA) !== scripts(HEAD_SHA);
 }
+
+const hits = ruleChanges(RULES, files, scriptsChanged);
 
 const allowed = labels.includes(LABEL);
 const lines = hits.length

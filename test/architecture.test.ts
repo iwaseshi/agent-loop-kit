@@ -79,15 +79,46 @@ test("architecture: every source file belongs to a layer project", () => {
   assert.deepEqual(misplaced, [], "put each file under framework/<layer>/ or loops/<name>/<layer>/, and give a new layer folder its tsconfig.json");
 });
 
-test("architecture: framework/ uses only node:* and its allowed packages", () => {
+/** Packages a piece of code imports that framework/ may not use. */
+function disallowedImports(code: string): string[] {
   const re = /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)["']([^"'.][^"']*)["']/gm;
-  const bad = walk(path.join(SRC, "framework"))
-    .filter((f) => f.endsWith(".ts"))
-    .flatMap((f) => [...fs.readFileSync(f, "utf8").matchAll(re)].map((m) => [rel(f), m[1]] as const))
-    .filter(([, spec]) => {
+  return [...code.matchAll(re)]
+    .map((m) => m[1])
+    .filter((spec) => {
       const pkg = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
       return !spec.startsWith("node:") && !FRAMEWORK_PACKAGES.includes(pkg);
-    })
-    .map(([f, spec]) => `${f} imports "${spec}"`);
+    });
+}
+
+test("architecture: framework/ uses only node:* and its allowed packages", () => {
+  const bad = walk(path.join(SRC, "framework"))
+    .filter((f) => f.endsWith(".ts"))
+    .flatMap((f) => disallowedImports(fs.readFileSync(f, "utf8")).map((spec) => `${rel(f)} imports "${spec}"`));
   assert.deepEqual(bad, [], "framework/ may use only node:* and FRAMEWORK_PACKAGES: use the package in a loop instead. Adding it to the list is a change to the rules, for the owner to decide");
+});
+
+// A sensor that never fires looks the same as one that is broken. These feed
+// the checks above known violations and expect each to be caught.
+test("architecture: the checks catch known violations", () => {
+  const p = (...parts: string[]) => parts.join(path.sep);
+  const violations: [string, string][] = [
+    [p("framework", "harness"), p("loops", "a", "infra")], // framework depends on a loop
+    [p("loops", "a", "app"), p("loops", "b", "infra")], // a loop depends on another loop
+    [p("loops", "a", "infra"), p("loops", "a", "harness")], // a layer depends upward
+    [p("loops", "a", "harness"), p("loops", "a", "harness")], // ... or on itself
+    [p("framework", "infra"), p("framework", "harness")],
+    [p("loops", "a", "harness"), p("framework", "app")], // a loop layer on a higher framework layer
+    [p("loops", "a", "app"), "."], // anything on the entry point
+  ];
+  for (const [from, to] of violations) assert.ok(allowed(from, to), `${from} → ${to} must be refused`);
+  for (const [from, to] of [
+    [p("loops", "a", "app"), p("framework", "app")],
+    [p("loops", "a", "harness"), p("framework", "infra")],
+    [p("loops", "a", "app"), p("loops", "a", "harness")],
+    [".", p("loops", "a", "app")],
+  ])
+    assert.equal(allowed(from, to), null, `${from} → ${to} must be allowed`);
+
+  assert.deepEqual(disallowedImports(`import x from "lodash";\nimport { y } from "@scope/pkg/sub";\nconst z = await import("left-pad");`), ["lodash", "@scope/pkg/sub", "left-pad"]);
+  assert.deepEqual(disallowedImports(`import fs from "node:fs";\nimport { z } from "zod";\nimport { a } from "./a.js";`), []);
 });

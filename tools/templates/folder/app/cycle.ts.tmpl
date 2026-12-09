@@ -5,7 +5,7 @@ import { changeCount, folderChange, takeSnapshot, type Changes } from "../../../
 import { notify as osNotify } from "../../../framework/infra/notify.js";
 import { loadConfig } from "../infra/config.js";
 import { expandHome, home } from "../infra/paths.js";
-import { ask as aiAsk, type Answer } from "../harness/ask.js";
+import { ask as aiAsk, verifyAnswer, type Answer } from "../harness/ask.js";
 import { renderReport, writeReport } from "../harness/reports.js";
 
 // The loop's four steps. The order around them (skip when there is no work,
@@ -15,6 +15,7 @@ import { renderReport, writeReport } from "../harness/reports.js";
 //   look:      the folder's file list (code, free)
 //   findWork:  which files were added, modified or removed; no AI call when none
 //   act:       the AI reads them and answers (harness/ask.ts)
+//   verify:    code checks on the answer (harness/ask.ts, verifyAnswer)
 //   deliver:   keep the answer as Markdown, notify
 
 export type __Loop__Outcome = CycleOutcome<Changes, { answer: Answer; ai: string }, { file: string }>;
@@ -49,6 +50,7 @@ export async function runCycle(target: string, deps: Partial<CycleDeps> = {}): P
       const r = await d.ask(dir, changes, cfg);
       return { result: { answer: r.answer, ai: r.ai }, costUsd: r.costUsd };
     },
+    verify: (_work, r) => verifyAnswer(r.answer),
     deliver: async (changes, r, costUsd) => {
       const at = d.now();
       const file = writeReport(target, renderReport(target, r.answer, describeWork(changes), costUsd, at, r.ai), at);

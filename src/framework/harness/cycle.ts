@@ -9,7 +9,7 @@ import { appendJsonl, readJson, writeJsonAtomic } from "./store.js";
 //
 //   look (code, free) → find work (code) → nothing? remember what was seen, stop ($0)
 //     → wait for a slot → under today's cap? → act (the AI) → record the cost
-//     → deliver (save, notify) → remember what was seen
+//     → verify (code checks the answer) → deliver (save, notify) → remember what was seen
 //
 // What was seen is saved only after delivery. A failed, capped or interrupted
 // cycle therefore finds the same work again next time instead of losing it.
@@ -25,6 +25,14 @@ export interface CycleSpec<Seen, Work, Result, Delivered> {
   findWork(prev: Seen | null, seen: Seen): Work | null;
   /** The AI step. Call runAgent here. */
   act(work: Work): Promise<{ result: Result; costUsd: number }>;
+  /**
+   * Optional sensor on the AI's answer, in code: what the schema cannot say
+   * (e.g. "every file it names is one that changed"). Return the problems; any
+   * problem rejects the answer. A rejected answer is paid for, not delivered,
+   * and the same work is tried again next cycle, so repeated rejections back
+   * off and pause the target like any other failure.
+   */
+  verify?(work: Work, result: Result): string[];
   /** Keep or send the result (files, notifications). Its return value is recorded in the trace. */
   deliver(work: Work, result: Result, costUsd: number): Promise<Delivered> | Delivered;
   /** This loop's daily spending cap (UTC days), shared by all its targets. */
@@ -38,6 +46,13 @@ export type CycleOutcome<Work, Result, Delivered> =
   | { kind: "idle" } // nothing new; the AI was not called
   | { kind: "capped"; work: Work; capUsd: number } // today's cap reached; the work waits for the next cycle
   | { kind: "done"; work: Work; result: Result; costUsd: number; delivered: Delivered };
+
+/** The AI's answer failed the loop's own checks (CycleSpec.verify). */
+export class AnswerRejected extends Error {
+  constructor(public problems: string[]) {
+    super(`the AI's answer was rejected: ${problems.join("; ")}`);
+  }
+}
 
 /** Where the last look of a target is kept. */
 export const seenFile = (home: LoopHome, key: string) => path.join(home.stateDir, "seen", `${fileKey(key)}.json`);
@@ -66,6 +81,11 @@ export async function runLoopCycle<Seen, Work, Result, Delivered>(spec: CycleSpe
       throw e;
     }
     recordCost(home, key, acted.costUsd);
+    const problems = spec.verify?.(work, acted.result) ?? [];
+    if (problems.length) {
+      appendJsonl(traceFile(home), { key, kind: "rejected", costUsd: acted.costUsd, problems });
+      throw new AnswerRejected(problems);
+    }
     const delivered = await spec.deliver(work, acted.result, acted.costUsd);
     writeJsonAtomic(seenFile(home, key), seen);
     appendJsonl(traceFile(home), { key, kind: "done", costUsd: acted.costUsd, delivered });

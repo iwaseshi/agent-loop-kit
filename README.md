@@ -72,7 +72,7 @@ On the first run, `agent-loop-kit` asks which AI to use; change it any time with
 | AI settings | `harness/ai/settings.ts` | `ai.json`, which key each provider needs, and what is still missing before it can run. |
 | `runSetup` | `app/setup.ts` | The first-run / `setup` questions. |
 | `registerLoop` | `app/loop-commands.ts` | The commands every loop has: `run`, `list`, `remove`, `resume`, `watch`. A loop adds only `add`. |
-| `runLoopCycle` | `harness/cycle.ts` | One cycle in a fixed order: look → find work → nothing? stop ($0) → slot → daily cap → AI → record cost → deliver → remember what was seen. A loop supplies the four steps (`look`, `findWork`, `act`, `deliver`) and cannot skip the rest. |
+| `runLoopCycle` | `harness/cycle.ts` | One cycle in a fixed order: look → find work → nothing? stop ($0) → slot → daily cap → AI → record cost → verify → deliver → remember what was seen. A loop supplies the steps (`look`, `findWork`, `act`, `deliver`, and optionally `verify`: code checks on the AI's answer) and cannot skip the rest. A rejected answer is paid for, not delivered, and retried next cycle. |
 | sensors | `harness/sensors/` | Ready-made `look` / `findWork` pairs: `folder.ts` (files added, modified, removed) and `command.ts` (a command's output and the lines that came and went). |
 | `runScheduler` | `harness/scheduler.ts` | Runs each target on its own interval; checks everything on start; exponential backoff on failure; auto-pause after 5 failures in a row; one target failing never stops the others. |
 | `recordCost` / `costToday` | `harness/budget.ts` | A spending ledger per loop, for a daily cap that holds across restarts. |
@@ -100,7 +100,8 @@ under today's cap? ─▶ wait for a free slot ─▶ the AI reads the changed f
 - The first look only remembers the file list; it does not summarize everything.
 - The file list is saved only after a digest is written, so a failed or capped run is retried next time instead of losing those changes.
 - `.git`, `node_modules`, `dist` and similar folders are skipped.
-- The loop itself is small: it gives `runLoopCycle` the folder sensor, the AI call and the delivery (`app/cycle.ts`), and the order above comes from the framework.
+- A digest that describes a file which did not change is rejected (`verifyDigest`): code catches what the AI made up, at no cost.
+- The loop itself is small: it gives `runLoopCycle` the folder sensor, the AI call, the check and the delivery (`app/cycle.ts`), and the order above comes from the framework.
 
 ## Requirements
 
@@ -215,7 +216,7 @@ The framework parts that touch disk (the cost ledger, the lock, the schedule) ta
 - **Shortcuts fail fast, including an AI's.** When a coding agent adds a loop, the usual shortcut is to import a helper from an existing loop or to bend the framework for one case. Both fail at compile time, and the agent sees the error and fixes it before a human has to notice in review.
 - **Judgment is kept apart from the interface.** `harness` cannot depend on `app`, so the logic does not depend on the terminal UI, and the UI could be replaced by changing `app` only.
 
-**The rules guard themselves too.** A wrong reference in any layer's `tsconfig.json` is caught by the architecture tests. What could loosen the rules is a change to the enforcers: the architecture tests, the compiler settings, the `scripts` in `package.json`, CI, or the coding agent's permissions. They are listed once, in `kit.manifest.json`, and `test/kit.test.ts` fails if the guards below drift from that list. Two things stand in the way:
+**The rules guard themselves too.** A wrong reference in any layer's `tsconfig.json` is caught by the architecture tests. What could loosen the rules is a change to the enforcers: the architecture tests, the compiler settings, the `scripts` in `package.json`, CI, or the coding agent's permissions. They are listed once, in `kit.manifest.json`, and `test/kit.test.ts` fails if the guards below drift from that list. A check that never fires looks the same as one that is broken, so both the architecture tests and the `rules` check are also fed known violations, and fail if one slips through. Two things stand in the way:
 
 - **In Claude Code, it cannot happen by accident.** `.claude/settings.json` denies editing those files, and asks you before any command that runs the app (and could call a paid AI).
 - **In a pull request, it cannot pass unnoticed, whoever made it.** The `rules` check (`.github/workflows/rules.yml`) fails when a pull request touches them, until the owner adds the `rules-change` label. It runs the copy on the main branch (`pull_request_target`), so a pull request cannot switch it off for itself.
@@ -242,9 +243,10 @@ No AI is involved in generating: the same answers always give the same files, an
 **What every loop follows**, generated or not:
 
 1. Decide whether there is work with plain code, and call the AI only when there is. `findWork` returns `null` for nothing, and that cycle costs $0.
-2. Call the AI only through `runAgent`, with a zod schema as the contract, explicit `maxTurns`, `maxBudgetUsd` and `timeoutMs`, and only the folders it must read in `read` (empty if it needs none). Do not import an AI SDK in a loop: that would bypass the harness and tie the loop to one AI.
-3. If something you need is generic, add it to `framework/` without any knowledge of your loop (a new sensor goes in `framework/harness/sensors/`). Do not import from or copy another loop.
-4. Run `npm test`. It compiles every project and runs the architecture tests.
+2. Check the AI's answer in code wherever you can (`verify`; generated loops start with `verifyAnswer` in `harness/ask.ts`). The schema says what shape an answer has; `verify` can say whether it fits the work, for free.
+3. Call the AI only through `runAgent`, with a zod schema as the contract, explicit `maxTurns`, `maxBudgetUsd` and `timeoutMs`, and only the folders it must read in `read` (empty if it needs none). Do not import an AI SDK in a loop: that would bypass the harness and tie the loop to one AI.
+4. If something you need is generic, add it to `framework/` without any knowledge of your loop (a new sensor goes in `framework/harness/sensors/`). Do not import from or copy another loop.
+5. Run `npm test`. It compiles every project and runs the architecture tests.
 
 ## Development
 

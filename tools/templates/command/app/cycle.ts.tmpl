@@ -4,7 +4,7 @@ import { outputChange, readCommand, type OutputChange } from "../../../framework
 import { notify as osNotify } from "../../../framework/infra/notify.js";
 import { loadConfig } from "../infra/config.js";
 import { expandHome, home } from "../infra/paths.js";
-import { ask as aiAsk, type Answer } from "../harness/ask.js";
+import { ask as aiAsk, verifyAnswer, type Answer } from "../harness/ask.js";
 import { renderReport, writeReport } from "../harness/reports.js";
 
 // The loop's four steps. The order around them (skip when there is no work,
@@ -14,6 +14,7 @@ import { renderReport, writeReport } from "../harness/reports.js";
 //   look:      run the target's command (code, no shell) and keep its output
 //   findWork:  did the output change? which lines came and went; no AI call when unchanged
 //   act:       the AI reads the change and answers (harness/ask.ts)
+//   verify:    code checks on the answer (harness/ask.ts, verifyAnswer)
 //   deliver:   keep the answer as Markdown, notify
 
 export type __Loop__Outcome = CycleOutcome<OutputChange, { answer: Answer; ai: string }, { file: string }>;
@@ -46,6 +47,7 @@ export async function runCycle(target: string, deps: Partial<CycleDeps> = {}): P
       const r = await d.ask(change, cfg);
       return { result: { answer: r.answer, ai: r.ai }, costUsd: r.costUsd };
     },
+    verify: (_work, r) => verifyAnswer(r.answer),
     deliver: async (change, r, costUsd) => {
       const at = d.now();
       const file = writeReport(target, renderReport(target, r.answer, describeWork(change), costUsd, at, r.ai), at);
