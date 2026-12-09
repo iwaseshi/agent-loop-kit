@@ -5,7 +5,8 @@
       "Edit(/tsconfig.base.json)",
       "Edit(/tsconfig.json)",
       "Edit(/.github/**)",
-      "Edit(/.claude/settings.json)"
+      "Edit(/.claude/settings.json)",
+      "Edit(/kit.manifest.json)"
     ],
     "ask": [
       "Bash(npm run dev:*)",
